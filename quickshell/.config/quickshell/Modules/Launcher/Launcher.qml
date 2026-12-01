@@ -62,6 +62,29 @@ Scope {
   Component.onCompleted: Quickshell.execDetached(["mkdir", "-p", root.home
                                                   + "/.local/state/quickshell"])
 
+  property string userPath: ""
+
+  Process {
+    id: pathProc
+    running: true
+    command: [Quickshell.env("SHELL") || "sh", "-ilc", 'printf "__PATH__%s__END__" "$PATH"']
+    stdout: StdioCollector {
+      onStreamFinished: {
+        const m = text.match(/__PATH__(.*)__END__/)
+        if (m)
+          root.userPath = m[1]
+      }
+    }
+  }
+
+  onUserPathChanged: if (runCommands.length > 0)
+                       runProc.running = true
+
+  function spawn(argv) {
+    const p = userPath !== "" ? userPath : Quickshell.env("PATH")
+    Quickshell.execDetached(["env", "PATH=" + p].concat(argv))
+  }
+
   function bump(key) {
     const h = Object.assign({}, history)
     h[key] = (h[key] || 0) + 1
@@ -73,7 +96,8 @@ Scope {
   Process {
     id: runProc
     command: ["sh", "-c",
-      "find $(echo \"$PATH\" | tr : ' ') -maxdepth 1 \\( -type f -o -type l \\) -executable -printf '%f\\n' 2>/dev/null | sort -u"]
+      "IFS=:; find $1 -maxdepth 1 \\( -type f -o -type l \\) -executable -printf '%f\\n' 2>/dev/null | sort -u",
+      "sh", root.userPath !== "" ? root.userPath : Quickshell.env("PATH")]
     stdout: StdioCollector {
       onStreamFinished: root.runCommands = text.split("\n").filter(l => l !== "")
     }
@@ -104,7 +128,7 @@ Scope {
   function prepareMode() {
     if (modeId === "filebrowser")
       reloadDir()
-    else if (modeId === "run" && runCommands.length === 0)
+    else if (modeId === "run")
       runProc.running = true
     list.currentIndex = 0
   }
@@ -299,7 +323,7 @@ Scope {
       return argv.filter(a => !/^%[a-zA-Z]$/.test(a))
     }
       function inTerminal(argv) {
-      Quickshell.execDetached(terminal.concat(argv))
+      spawn(terminal.concat(argv))
     }
 
       function launchWith(item, file, termRun) {
@@ -315,14 +339,14 @@ Scope {
     } else if (e.runInTerminal) {
       inTerminal(argv)
     } else {
-      e.execute()
+      spawn(argv)
     }
     } else if (item.kind === "run") {
       const argv = file ? ["sh", "-c", item.data + " \"$0\"", file] : ["sh", "-c", item.data]
       if (termRun)
       inTerminal(argv)
       else
-      Quickshell.execDetached(argv)
+      spawn(full)
     }
     }
 
@@ -352,7 +376,7 @@ Scope {
       if (pickFor)
       launchWith(pickFor, path, false)
       else
-      Quickshell.execDetached(["xdg-open", path])
+      spawn(["xdg-open", path])
     }
     }
 
