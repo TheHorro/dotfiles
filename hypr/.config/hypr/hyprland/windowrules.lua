@@ -76,6 +76,7 @@ if utils.uname() == "Horro-arch" then
 		match = { class = "^([vV]esktop|[tT]idal)$" },
 		tile = true,
 		workspace = 11,
+		no_initial_focus = true,
 	})
 
 	-- Steam
@@ -83,6 +84,7 @@ if utils.uname() == "Horro-arch" then
 		match = { class = "^([sS]team)$" },
 		workspace = 11,
 		opacity = "1.0 override 1.0 override",
+		no_initial_focus = true,
 	})
 	hl.window_rule({
 		match = { class = "^([sS]team)$", title = "negative:^([sS]team|notificationtoasts.*)" },
@@ -103,15 +105,24 @@ if utils.uname() == "Horro-arch" then
 
 	-- CS2: immediate (tearing allowed
 	hl.window_rule({
-		match = { class = "^(cs2|[eE]lden [rR]ing|steam_app_[0-9].+)" },
-		immediate = true,
-		fullscreen_state = "3",
+		match = { class = "^(cs2|[eE]lden [rR]ing|steam_app_[0-9].+|Minecraft.*)" },
 		content = "game",
-		opacity = "1.0 override 1.0 override",
+		float = false,
+		fullscreen_state = "3",
+		fullscreen = true,
+		immediate = true,
+		maximize = true,
+		monitor = "DP-1",
+		workspace = 3,
+		-- dynamic effects
 		focus_on_activate = true,
+		idle_inhibit = "focus",
 		no_anim = true,
 		no_blur = true,
 		no_dim = true,
+		no_shadow = true,
+		no_wobble = true,
+		opacity = "1.0 override 1.0 override",
 		render_unfocused = true,
 	})
 end
