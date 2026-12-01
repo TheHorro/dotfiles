@@ -53,12 +53,12 @@ Item {
           if (workspace.urgent)
             return Colors.shell.danger
           if (workspace.focused || (onThisMonitor && workspace.active))
-            return Colors.md3.inversePrimary
+            return Colors.md3.primaryContainer
           return "transparent"
         }
         border {
           width: occupied && !workspace.active ? 2 : 0
-          color: Colors.md3.inversePrimary
+          color: Colors.md3.primaryContainer
         }
 
         Text {
