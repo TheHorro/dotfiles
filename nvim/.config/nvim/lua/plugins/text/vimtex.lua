@@ -25,6 +25,7 @@ return {
 				"-file-line-error", -- Better error messages
 				"-synctex=1", -- Enable SyncTeX
 				"-shell-escape", -- Often needed for minted or tikz packages
+				"-lualatex",
 				-- '-verbose',
 				-- '-outdir=out'
 				-- '-emulate-aux-dir',

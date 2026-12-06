@@ -33,9 +33,10 @@ M.image = {
 				"\\\\includegraphics%s*{([^}]*)}",
 			},
 		},
-		conceal = function(lang, type)
-			return type == "math"
-		end,
+		conceal = true,
+		-- conceal = function(lang, type)
+		-- 	return type == "math"
+		-- end,
 	},
 	icons = { math = "󰪚 ", chart = "󰄧 ", image = " " },
 	math = {
