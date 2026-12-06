@@ -55,6 +55,11 @@ hl.window_rule({
 	center = true,
 })
 
+hl.window_rule({
+	match = { class = "org.pwmt.zathura" },
+	opacity = "1.0 override",
+})
+
 -- Fullscreen screensaver
 hl.window_rule({ match = { class = "^Screensaver$" }, fullscreen = true })
 
@@ -101,6 +106,11 @@ if utils.uname() == "Horro-arch" then
 	hl.window_rule({
 		match = { title = "OpenCv.*" },
 		workspace = 12,
+	})
+
+	hl.window_rule({
+		match = { class = "pdfpc" },
+		workspace = 13,
 	})
 
 	-- CS2: immediate (tearing allowed
