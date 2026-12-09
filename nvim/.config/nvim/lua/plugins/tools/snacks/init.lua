@@ -2,7 +2,6 @@ return {
 	"folke/snacks.nvim",
 	priority = 1000,
 	lazy = false,
-	---@type snacks.Config
 	opts = {
 		-- Visual Styles & UI
 		styles = {
@@ -15,13 +14,33 @@ return {
 				ft = "git",
 			},
 		},
+		---@class snacks.indent.Config
 		indent = {
 			enabled = true,
 			priority = 1,
 			char = "│",
-			-- only_scope = false,
-			-- only_current = false,
+			only_scope = false,
+			only_current = false,
 			animate = { enabled = false },
+			hl = {
+				-- "#E06C75",
+				-- "#E5E07B",
+				-- "#61AFEF",
+				-- "#D19A66",
+				-- "#98C379",
+				-- "#C678DD",
+				-- "#56B6C2",
+				-- "#ABB2BF",
+				"SnacksIndent0",
+				"SnacksIndent1",
+				"SnacksIndent2",
+				"SnacksIndent3",
+				"SnacksIndent4",
+				"SnacksIndent5",
+				"SnacksIndent6",
+				"SnacksIndent7",
+				-- "SnacksIndent8",
+			},
 			exclude = {
 				filetypes = {
 					"help",
@@ -37,13 +56,8 @@ return {
 					"markdown",
 				},
 			},
-			scope = {
-				enabled = true,
-				priority = 200,
-				underline = true,
-				hl = "SnacksIndentScope",
-			},
 		},
+		---@class snacks.input.Config
 		input = {
 			enabled = true,
 			backdrop = true,
@@ -77,7 +91,31 @@ return {
 		-- notify = { enabled = true },
 		quickfile = { enabled = true },
 		rename = { enabled = true },
-		scope = { enabled = true },
+		-- scope = { enabled = true },
+		---@class snacks.indent.Scope.Config: snacks.scope.Config
+		scope = {
+			enabled = true,
+			priority = 200,
+			underline = true,
+			hl = "SnacksIndentScope",
+		},
+		chunk = {
+			enabled = true,
+			-- only show chunk scopes in the current window
+			only_current = false,
+			priority = 200,
+			hl = "SnacksIndentChunk", ---@type string|string[] hl group for chunk scopes
+			char = {
+				corner_top = "┌",
+				corner_bottom = "└",
+				-- corner_top = "╭",
+				-- corner_bottom = "╰",
+				horizontal = "─",
+				vertical = "│",
+				arrow = ">",
+			},
+		},
+
 		statuscolumn = { enabled = false },
 		terminal = { enabled = true },
 		words = { enabled = true },
