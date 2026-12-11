@@ -7,8 +7,22 @@ import Quickshell.Wayland
 Scope {
   id: root
 
-  property string wallpaper: "file://" + Quickshell.env("HOME")
-                             + "/.config/hypr/wallpapers/cabin.jpg"
+  readonly property string fallbackWallpaper: "file://" + Quickshell.env("HOME")
+                                              + "/.config/hypr/wallpapers/Nikko3.jpg"
+
+  property string wallpaper: {
+    const p = wallpaperFile.text().trim()
+    if (p.length === 0)
+      return fallbackWallpaper
+    return p.startsWith("file://") ? p : "file://" + p
+  }
+
+  FileView {
+    id: wallpaperFile
+    path: Quickshell.env("HOME") + "/.cache/matugen/wallpaper"
+    watchChanges: true
+    onFileChanged: this.reload()
+  }
 
   function lock() {
     if (!sessionLock.locked)

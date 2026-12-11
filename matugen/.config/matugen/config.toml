@@ -26,6 +26,11 @@ post_hook = 'pkill -SIGUSR2 ghostty'
 input_path = "~/.config/matugen/templates/quickshell.json"
 output_path = "~/.config/quickshell/generated/colors.json"
 
+[template.wallpapers]
+[templates.wallpaper]
+input_path = "~/.config/matugen/templates/wallpaper.txt"
+output_path = "~/.cache/matugen/wallpaper"
+
 [templates.yazi]
 input_path = '~/.config/matugen/templates/yazi.toml'
 output_path = '~/.config/yazi/theme.toml'
