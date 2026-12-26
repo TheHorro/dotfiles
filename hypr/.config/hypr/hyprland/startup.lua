@@ -91,26 +91,26 @@ hl.on("hyprland.start", function()
 	hl.exec_cmd("awww-daemon")
 	hl.exec_cmd("sleep 0.5 && awww img " .. utils.wallpaper .. " --resize crop --transition-type none")
 	hl.exec_cmd("hypridle")
-	-- hl.exec_cmd("swayosd-server")
-	-- hl.exec_cmd("waybar")
-	-- hl.exec_cmd("swaync")
 	hl.exec_cmd("qs")
-	hl.exec_cmd("xwaylandvideobridge")
+	hl.exec_cmd("xwaylandvideobridge --autostart")
 	hl.exec_cmd("nextcloud --background")
-	-- hl.exec_cmd("nm-applet")
 	hl.exec_cmd("wl-paste --type text --watch cliphist store")
 	hl.exec_cmd("wl-paste --type image --watch cliphist store")
 	if uname == "Horro-arch" then
-		hl.exec_cmd("vesktop", { workspace = 11 })
-		hl.exec_cmd("steam -silent", { workspace = 11 })
-		hl.exec_cmd("tidal-hifi", { workspace = 11 })
+		hl.exec_cmd("vesktop --start-minimzed")
+		hl.exec_cmd("steam -silent")
+		hl.exec_cmd("tidal-hifi")
+		hl.exec_cmd("signal-desktop --start-in-tray --no-sandbox")
 	end
 end)
 
 hl.on("hyprland.shutdown", function()
-	os.execute("kill -9 $(pidof waybar rofi hyprpaper swaync swayosd-server hypridle)")
+	os.execute("kill -9 $(pidof hypridle awww-daemon qs xwaylandvideobridge nextcloud) && sleep 0.1")
 	os.execute("systemctl --user stop hyprland-session.target && sleep 0.1")
 	-- uses a blocking exec function and sleeps a bit to give things time to close
 	-- you might also want to kill troublesome/crashing non-systemd background services here:
-	-- os.execute("pkill wallpaperthing; systemctl --user stop hyprland-session.target && sleep 0.1")
+	if uname == "Horro-arch" then
+		os.execute("kill -9 $pidof(vesktop steam tidal-hifi signal-desktop) && sleep 0.1")
+	end
+	os.execute("systemctl --user stop hyprland-session.target && sleep 0.1")
 end)

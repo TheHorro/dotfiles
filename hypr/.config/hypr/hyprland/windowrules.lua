@@ -70,9 +70,8 @@ hl.window_rule({
 	no_focus = true,
 	no_anim = true,
 	no_blur = true,
-	opacity = "0.0 override 0.0 override",
+	opacity = 0.0,
 	max_size = { 1, 1 },
-	min_size = { 1, 1 },
 	move = { 99999, 99999 },
 })
 
@@ -115,7 +114,10 @@ if utils.uname() == "Horro-arch" then
 
 	-- CS2: immediate (tearing allowed
 	hl.window_rule({
-		match = { class = "^(cs2|[eE]lden [rR]ing|steam_app_[0-9].+|Minecraft.*)" },
+		match = {
+			class = "^(cs2|[eE]lden [rR]ing|Minecraft.*)",
+			initial_class = "^(steam_app_[0-9].+)",
+		},
 		content = "game",
 		float = false,
 		fullscreen_state = "3",
@@ -153,7 +155,7 @@ hl.window_rule({
 hl.on("window.open", function(w)
 	if not w.class:match("[Bb]rave.*") then
 		return
-	elseif not w.initial_title:match("^(_crx_nn.*)") and not w.initial_title:match("^Untitled - Brave") then
+	elseif not w.initial_title:match("^(_crx_nn.*)") and not w.initial_title:match("^(Untitled - Brave)") then
 		return
 	end
 
@@ -165,7 +167,7 @@ hl.on("window.open", function(w)
 			return
 		end
 		sub:remove()
-		if tw.class:lower():match("^(brave-.*)") or tw.title:match("PayPal") then
+		if tw.class:lower():match("^(brave-.*)") or tw.title:lower():match("Mit PayPal zahlen.*") then
 			hl.dispatch(hl.dsp.window.resize({ x = 500, y = 800, window = tw }))
 			hl.dispatch(hl.dsp.window.center({ window = tw }))
 			hl.dispatch(hl.dsp.focus({ window = tw }))
