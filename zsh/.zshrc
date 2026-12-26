@@ -1,5 +1,6 @@
 # export PATH=$PATH:$HOME/.local/bin:$HOME/.cargo/bin
 export ROCM_PATH=/opt/rocm
+export PATH="$HOME/.local/bin:$PATH"
 export HSA_OVERRIDE_GFX_VERSION=10.3.0
 # set global Qt Font variable (fixes OpenCV requiring QtFont)
 export QT_QPA_FONTDIR=/usr/share/fonts/TTF
@@ -55,6 +56,7 @@ setopt hist_ignore_all_dups
 setopt hist_save_no_dups
 setopt hist_ignore_dups
 setopt hist_find_no_dups
+setopt INTERACTIVE_COMMENTS
 
 # Completion styling
 zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'
