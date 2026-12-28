@@ -30,11 +30,10 @@ local restart_app = function(app)
 end
 
 M.reload_config = function()
-	restart_app("hypridle")
 	restart_app("qs")
 end
 
-M.workspace_keys = { "code:10", "code:11", "code:12", "code:13" }
+M.workspace_keys = { "code:10", "code:11", "code:12", "code:13", "code:14" }
 M.setupMonitor = function(monitor)
 	for i = 1, #M.workspace_keys do
 		hl.workspace_rule({

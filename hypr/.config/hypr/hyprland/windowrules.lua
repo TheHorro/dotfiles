@@ -49,6 +49,16 @@ hl.window_rule({
 	size = { 800, 600 },
 })
 
+-- termfilechooser (yazi in ghostty): download / open / save dialogs
+hl.window_rule({
+	name = "File chooser",
+	match = { class = "^(com.user.filechooser)$" },
+	float = true,
+	center = true,
+	size = { 1200, 750 },
+	opacity = "1.0 override 1.0 override",
+})
+
 hl.window_rule({
 	match = { class = "qalculate-gtk" },
 	float = true,
@@ -77,7 +87,7 @@ hl.window_rule({
 
 if utils.uname() == "Horro-arch" then
 	hl.window_rule({
-		match = { class = "^([vV]esktop|[tT]idal)$" },
+		match = { class = "^([vV]esktop|[tT]idal-hifi)$" },
 		tile = true,
 		workspace = 11,
 		no_initial_focus = true,
@@ -112,11 +122,22 @@ if utils.uname() == "Horro-arch" then
 		workspace = 13,
 	})
 
-	-- CS2: immediate (tearing allowed
 	hl.window_rule({
 		match = {
-			class = "^(cs2|[eE]lden [rR]ing|Minecraft.*)",
+			class = "^(cs2|Minecraft.*)",
+		},
+		tag = "+gaming",
+	})
+	hl.window_rule({
+		match = {
 			initial_class = "^(steam_app_[0-9].+)",
+		},
+		tag = "+gaming",
+	})
+
+	hl.window_rule({
+		match = {
+			tag = "gaming",
 		},
 		content = "game",
 		float = false,

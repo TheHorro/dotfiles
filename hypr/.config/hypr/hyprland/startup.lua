@@ -2,19 +2,21 @@ local utils = require("hyprland.utils")
 local uname = utils.uname()
 
 if uname == "Horro-arch" then
+	-- DP-1
 	hl.monitor({
-		output = "DP-1",
+		output = "desc:AOC U34G3G3R3 QFIMBJA001070",
 		mode = "3440x1440@165.0",
 		position = "0x1440",
 		scale = 1,
 		bitdepth = 10,
 		cm = "srgb",
-		vrr = 0,
+		-- vrr = 0,
 		supports_hdr = -1,
 	})
 
+	-- DP-3
 	hl.monitor({
-		output = "DP-3",
+		output = "desc:AOC Q27G2G3R3B RTEN3HA013836",
 		-- disabled = true,
 		mode = "2560x1440@165.0",
 		position = "440x0",
@@ -22,13 +24,9 @@ if uname == "Horro-arch" then
 		bitdepth = 10,
 		cm = "srgb",
 		transform = 2,
-		vrr = 1,
+		-- vrr = 1,
 		supports_hdr = -1,
 	})
-	for i = 1, 10 do
-		hl.workspace_rule({ workspace = tostring(i), monitor = "DP-1" })
-		hl.workspace_rule({ workspace = tostring(i + 10), monitor = "DP-3" })
-	end
 elseif uname == "TH-Laptop" then
 	hl.monitor({
 		output = "eDP-1",
@@ -39,10 +37,6 @@ elseif uname == "TH-Laptop" then
 		cm = "srgb",
 		vrr = 0,
 	})
-	for i = 1, 10 do
-		hl.workspace_rule({ workspace = tostring(i), monitor = "eDP-1" })
-		hl.workspace_rule({ workspace = tostring(i + 10), monitor = "HDMI-A-1" })
-	end
 end
 
 -- on initial loading, the monitors aren't added yet
@@ -79,25 +73,30 @@ hl.env("MOZ_ENABLE_WAYLAND", "1")
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "wayland")
 hl.env("OZONE_PLATFORM", "wayland")
 
-hl.env("XCOMPOSEFILE", "~/.XCompose")
+hl.env("XCOMPOSEFILE", os.getenv("HOME") .. "/.XCompose")
 hl.env("HYPRCURSOR_SIZE", "24")
 
 hl.on("hyprland.start", function()
-	hl.exec_cmd("systemctl --user start hyprland-session.target")
-	hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
-	hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY ")
+	local vars =
+		"WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE"
+	hl.exec_cmd(
+		"dbus-update-activation-environment --systemd " .. vars .. " && systemctl --user start hyprland-session.target"
+	)
+
 	hl.exec_cmd("gnome-keyring-daemon --start --components=secrets")
-	hl.exec_cmd("systemctl --user start hyprpolkitagent")
-	hl.exec_cmd("awww-daemon")
-	hl.exec_cmd("sleep 0.5 && awww img " .. utils.wallpaper .. " --resize crop --transition-type none")
-	hl.exec_cmd("hypridle")
+	-- awww-daemon keeps running, so wait until it answers instead of chaining with &&
+	hl.exec_cmd(
+		"awww-daemon & until awww query >/dev/null 2>&1; do sleep 0.1; done; awww img "
+			.. utils.wallpaper
+			.. " --resize crop --transition-type none"
+	)
 	hl.exec_cmd("qs")
 	hl.exec_cmd("xwaylandvideobridge --autostart")
 	hl.exec_cmd("nextcloud --background")
 	hl.exec_cmd("wl-paste --type text --watch cliphist store")
 	hl.exec_cmd("wl-paste --type image --watch cliphist store")
 	if uname == "Horro-arch" then
-		hl.exec_cmd("vesktop --start-minimzed")
+		hl.exec_cmd("vesktop --start-minimized")
 		hl.exec_cmd("steam -silent")
 		hl.exec_cmd("tidal-hifi")
 		hl.exec_cmd("signal-desktop --start-in-tray --no-sandbox")
@@ -105,12 +104,11 @@ hl.on("hyprland.start", function()
 end)
 
 hl.on("hyprland.shutdown", function()
-	os.execute("kill -9 $(pidof hypridle awww-daemon qs xwaylandvideobridge nextcloud) && sleep 0.1")
-	os.execute("systemctl --user stop hyprland-session.target && sleep 0.1")
-	-- uses a blocking exec function and sleeps a bit to give things time to close
-	-- you might also want to kill troublesome/crashing non-systemd background services here:
+	-- blocking calls; SIGTERM so the apps can save, then a short pause before Hyprland exits
+	local apps = "awww-daemon qs xwaylandvideobridge nextcloud"
 	if uname == "Horro-arch" then
-		os.execute("kill -9 $pidof(vesktop steam tidal-hifi signal-desktop) && sleep 0.1")
+		apps = apps .. " vesktop steam tidal-hifi signal-desktop"
 	end
-	os.execute("systemctl --user stop hyprland-session.target && sleep 0.1")
+	os.execute("kill $(pidof " .. apps .. ") 2>/dev/null; sleep 0.3")
+	os.execute("systemctl --user stop hyprland-session.target")
 end)
