@@ -48,17 +48,5 @@ Rectangle {
 
     onModuleChanged: if (module)
                        module.anchors.fill = contentItem
-
-    // x: root.padding
-    // y: Math.round((root.height - height) / 2)   // keep content centered when stretched
-    //
-    // // Its natural size comes only from the one module inserted in the
-    // // default-property slot. No anchors and no childrenRect are involved.
-    // implicitWidth: content.implicitWidth
-    // implicitHeight: content.implicitHeight
-    // width: implicitWidth
-    // height: implicitHeight
-    //
-    // property Item content: children.length > 0 ? children[0] : null
   }
 }

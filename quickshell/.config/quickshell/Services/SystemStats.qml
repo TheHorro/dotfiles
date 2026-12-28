@@ -15,13 +15,13 @@ Singleton {
   property real gpuPercent: 0
   property real memPercent: 0
   property var topProcs: []                // [{ pid, cpu, mem, name }]
-  property bool panelOpen: false
-  property double panelLastClosed: 0
+  property bool topWatch: false          // set by the control center while open
 
   readonly property string gpuBase: gpuTempPath !== "" ? gpuTempPath : detectedGpuPath
 
   property real cpuPercent: 0
   property real memUsedBytes: 0
+  property real memTotalBytes: 0
   property real diskPercent: -1
   property real diskUsedBytes: -1
   property real diskTotalBytes: -1
@@ -34,6 +34,7 @@ Singleton {
 
   readonly property string cpuText: Math.round(cpuPercent) + "%"
   readonly property string memText: formatSize(memUsedBytes)
+  readonly property string memTotalText: formatSize(memTotalBytes)
   readonly property string diskText: diskPercent >= 0 ? Math.round(diskPercent) + "%" : "--%"
   readonly property string diskUsedText: diskUsedBytes >= 0 ? formatSize(diskUsedBytes) : "--"
   readonly property string diskTotalText: diskTotalBytes >= 0 ? formatSize(diskTotalBytes) : "--"
@@ -51,7 +52,6 @@ Singleton {
 
   property string detectedGpuPath: ""
   property bool nvidiaMode: false
-  property int _tick: 0
   property real _cpuTotal: -1
   property real _cpuIdle: 0
   property real _rx: -1
@@ -90,6 +90,7 @@ Singleton {
     if (total && avail) {
       const used = Number(total[1]) - Number(avail[1])
       memUsedBytes = used * 1024
+      memTotalBytes = Number(total[1]) * 1024
       memPercent = 100 * used / Number(total[1])
     }
   }
@@ -161,19 +162,6 @@ Singleton {
     topProcs = rows
   }
 
-  function closePanel() {
-    panelOpen = false
-    panelLastClosed = Date.now()
-  }
-
-  // The focus grab closes the panel on press, the bar click arrives on release.
-  function togglePanel() {
-    if (panelOpen)
-      closePanel()
-    else if (Date.now() - panelLastClosed > 300)
-      panelOpen = true
-  }
-
   FileView {
     id: statFile
     path: "/proc/stat"
@@ -230,13 +218,15 @@ Singleton {
     }
   }
 
+  // One long-running nvidia-smi that prints a line every 3 s, instead of a new process each time
   Process {
     id: nvidiaProc
+    running: root.nvidiaMode
     command: ["nvidia-smi", "--query-gpu=temperature.gpu,utilization.gpu",
-      "--format=csv,noheader,nounits"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        const p = text.trim().split("\n")[0].split(",")
+      "--format=csv,noheader,nounits", "-l", "3"]
+    stdout: SplitParser {
+      onRead: data => {
+        const p = data.split(",")
         const t = Number(p[0]), u = Number(p[1])
         if (!isNaN(t))
           root.gpuTempC = t
@@ -245,6 +235,28 @@ Singleton {
       }
     }
   }
+  // Re-check the default route only when the routing table changes
+  Process {
+    id: routeMonitor
+    running: true
+    command: ["ip", "-4", "monitor", "route"]
+    stdout: SplitParser {
+      onRead: routeDebounce.restart()
+    }
+  }
+
+  // A reconnect changes several routes at once; check once after they settle
+  Timer {
+    id: routeDebounce
+    interval: 500
+    onTriggered: {
+      if (routeProc.running)
+        restart()
+      else
+        routeProc.running = true
+    }
+  }
+
   Process {
     id: routeProc
     command: ["ip", "-4", "route", "get", "1.1.1.1"]
@@ -272,7 +284,7 @@ Singleton {
 
   Timer {
     interval: 2000
-    running: root.panelOpen
+    running: root.topWatch
     repeat: true
     triggeredOnStart: true
     onTriggered: if (!topProc.running)
@@ -290,27 +302,22 @@ Singleton {
       netFile.reload()
       if (gpuFile.path !== "")
         gpuFile.reload()
-      else if (root.nvidiaMode && root._tick % 3 === 0 && !nvidiaProc.running)
-        nvidiaProc.running = true
       if (cpuTempFile.path !== "")
         cpuTempFile.reload()
       if (gpuBusyFile.path !== "")
         gpuBusyFile.reload()
-
-      root._tick++
     }
   }
 
+  Component.onCompleted: routeProc.running = true
+
+  // Disk usage changes slowly, so 30 s is plenty
   Timer {
-    interval: 10000
+    interval: 30000
     running: true
     repeat: true
     triggeredOnStart: true
-    onTriggered: {
-      if (!routeProc.running)
-        routeProc.running = true
-      if (!diskProc.running)
-        diskProc.running = true
-    }
+    onTriggered: if (!diskProc.running)
+                   diskProc.running = true
   }
 }

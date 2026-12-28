@@ -7,6 +7,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Services.Pipewire
 import Quickshell.Services.Mpris
+import Quickshell.Services.UPower
 import qs.Services
 
 Scope {
@@ -37,6 +38,7 @@ Scope {
       subPanel = ""
     }
     Controls.networkWatch = open
+    SystemStats.topWatch = open
     Notifs.centerOpen = open
     if (open) {
       Notifs.clearPopups()
@@ -64,12 +66,23 @@ Scope {
     onPressed: root.toggle()
   }
 
-  readonly property var sink: Pipewire.defaultAudioSink
-  readonly property var source: Pipewire.defaultAudioSource
+  signal sessionMenuRequested
 
-  // bind every node so its properties become valid
+  // power-profiles-daemon is optional (usually only on laptops)
+  property bool powerProfilesAvailable: false
+  Process {
+    running: true
+    command: ["powerprofilesctl", "get"]
+    onExited: code => root.powerProfilesAvailable = code === 0
+  }
+
+  // same devices as the bar and OSD (skips ignored sinks)
+  readonly property var sink: AudioState.sink
+  readonly property var source: AudioState.source
+
+  // bind app streams so their volume and properties become valid, only while open
   PwObjectTracker {
-    objects: Pipewire.nodes.values
+    objects: root.open ? Pipewire.nodes.values.filter(n => n.isStream) : []
   }
 
   readonly property var streams: Pipewire.nodes.values.filter(n => n.ready && n.audio && n.isStream
@@ -164,7 +177,7 @@ Scope {
             icon: ""
             onClicked: {
               root.open = false
-              Quickshell.execDetached(["wlogout"])
+              root.sessionMenuRequested()
             }
           }
         }
@@ -218,6 +231,20 @@ Scope {
             onClicked: Controls.caffeine = !Controls.caffeine
           }
 
+          // Power saver -> Balanced -> Performance; hidden without power-profiles-daemon
+          ToggleTile {
+            readonly property var names: ["Power saver", "Balanced", "Performance"]
+            readonly property var icons: ["\uf06c", "\uf24e", "\uf0e7"]
+            visible: root.powerProfilesAvailable
+            icon: icons[PowerProfiles.profile] ?? "\uf24e"
+            label: names[PowerProfiles.profile] ?? "Power"
+            active: PowerProfiles.profile !== PowerProfile.Balanced
+            onClicked: {
+              const order = PowerProfiles.hasPerformanceProfile ? [0, 1, 2] : [0, 1]
+              PowerProfiles.profile = order[(order.indexOf(PowerProfiles.profile) + 1) % order.length]
+            }
+          }
+
           ToggleTile {
             readonly property bool muted: root.source?.audio?.muted ?? false
             icon: muted ? "󰍭" : ""
@@ -254,10 +281,27 @@ Scope {
           onRightClicked: root.subPanel = root.subPanel === "audio" ? "" : "audio"
         }
         SliderRow {
-          visible: Device.profiles[Device.hostname].brightnessCrtl
+          readonly property bool muted: root.source?.audio?.muted ?? false
+          icon: AudioState.micIcon(muted)
+          value: root.source?.audio?.volume ?? 0
+          dimmed: muted
+          onMoved: v => {
+            if (root.source?.audio)
+              root.source.audio.volume = v
+          }
+          onIconClicked: if (root.source?.audio)
+                           root.source.audio.muted = !muted
+          onRightClicked: root.subPanel = root.subPanel === "audio" ? "" : "audio"
+        }
+        SliderRow {
+          visible: Device.profile.brightnessCtrl
           icon: ""
           value: Controls.brightness
           onMoved: v => Controls.setBrightness(v)
+        }
+
+        MediaCard {
+          Layout.fillWidth: true
         }
 
         // Tabs
@@ -366,122 +410,19 @@ Scope {
         }
 
         // Mixer tab
-        ListView {
+        MixerList {
           Layout.fillWidth: true
           Layout.fillHeight: true
           visible: root.tab === 1
-          clip: true
-          spacing: 10
-          model: root.streams
+          streams: root.streams
+        }
 
-          delegate: RowLayout {
-            id: stream
-            required property var modelData
+        StatsCard {
+          Layout.fillWidth: true
+        }
 
-            width: ListView.view.width
-            spacing: 10
-
-            readonly property var props: modelData.properties
-            readonly property string appName: props["application.name"] || modelData.nickname
-                                              || modelData.name
-            readonly property string mediaTitle: {
-              const t = props["media.name"] || ""
-              return (t === "" || t === "Playback" || t === "AudioStream" || t === appName) ? "" : t
-            }
-
-            // try the icon name, binary name and app name, then look it up via the .desktop entry
-            readonly property string iconSource: {
-              const names = [props["application.icon-name"], props["application.process.binary"],
-                             appName, appName.toLowerCase()].filter(n => n)
-              for (const name of names) {
-                const direct = Quickshell.iconPath(name, true)
-                if (direct !== "")
-                  return direct
-                const entry = DesktopEntries.heuristicLookup(name)
-                if (entry && entry.icon) {
-                  const viaEntry = Quickshell.iconPath(entry.icon, true)
-                  if (viaEntry !== "")
-                    return viaEntry
-                }
-              }
-              return ""
-            }
-
-            // optional: MPRIS cover art (YouTube thumbnail, Tidal album art)
-            readonly property var player: Mpris.players.values.find(p => p.identity.toLowerCase(
-                                                                           ).includes(
-                                                                           appName.toLowerCase())
-                                                                         || (p.desktopEntry
-                                                                             || "").toLowerCase(
-                                                                           ).includes(
-                                                                           appName.toLowerCase()))
-            readonly property string artUrl: player ? player.trackArtUrl : ""
-
-            Item {
-              Layout.preferredWidth: 40
-              Layout.preferredHeight: 40
-              Layout.alignment: Qt.AlignVCenter
-
-              Image {
-                id: appIcon
-                anchors.fill: parent
-                visible: stream.artUrl === "" && source !== "" && status !== Image.Error
-                source: stream.iconSource
-                sourceSize: Qt.size(80, 80)
-                fillMode: Image.PreserveAspectFit
-                asynchronous: true
-              }
-
-              Image {
-                id: art
-                anchors.fill: parent
-                visible: stream.artUrl !== "" && status === Image.Ready
-                source: stream.artUrl
-                sourceSize: Qt.size(80, 80)
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-              }
-
-              // fallback glyph
-              Text {
-                anchors.centerIn: parent
-                visible: !appIcon.visible && !art.visible
-                text: ""
-                color: Colors.shell.textMuted
-                font.family: Options.fontFamily
-                font.pixelSize: 22
-              }
-            }
-
-            ColumnLayout {
-              Layout.fillWidth: true
-              spacing: 2
-
-              Text {
-                Layout.fillWidth: true
-                text: stream.appName + (stream.mediaTitle !== "" ? "  ·  " + stream.mediaTitle : "")
-                color: Colors.shell.textMuted
-                font.pixelSize: 12
-                elide: Text.ElideRight
-              }
-
-              SliderRow {
-                icon: stream.modelData.audio.muted ? "" : ""
-                value: stream.modelData.audio.volume
-                dimmed: stream.modelData.audio.muted
-                onMoved: v => stream.modelData.audio.volume = v
-                onIconClicked: stream.modelData.audio.muted = !stream.modelData.audio.muted
-              }
-            }
-          }
-
-          Text {
-            anchors.centerIn: parent
-            visible: root.streams.length === 0
-            text: "No apps playing audio"
-            color: Colors.shell.textDisabled
-            font.pixelSize: 14
-          }
+        TopProcesses {
+          Layout.fillWidth: true
         }
       }
     }

@@ -17,9 +17,7 @@ Scope {
   property int buttonMargin: 10            // CSS margin: 10px
   property int buttonRadius: 36            // CSS border-radius
   property real iconScale: 0.2             // CSS background-size: 20%
-  readonly property string iconDir: "file://" + Quickshell.env("HOME") + "/.config/wlogout/icons/"
 
-  // Rename these to your Colors singleton (primary / surface / surface_bright)
   readonly property color cText: Colors.md3.primary
   readonly property color cSurface: Colors.md3.surface
   readonly property color cSurfaceBright: Colors.md3.surfaceBright
@@ -30,35 +28,35 @@ Scope {
       id: "lock",
       label: "Lock",
       key: Qt.Key_L,
-      icon: "lock",
+      icon: String.fromCodePoint(0xF033E),
       cmd: ["loginctl", "lock-session"]
     },
     {
       id: "logout",
       label: "Logout",
       key: Qt.Key_E,
-      icon: "logout",
+      icon: String.fromCodePoint(0xF0343),
       cmd: ["hyprctl", "dispatch", "exit"]
     },
     {
       id: "sleep",
       label: "Sleep",
       key: Qt.Key_U,
-      icon: "hibernate",
+      icon: String.fromCodePoint(0xF04B2),
       cmd: ["systemctl", "suspend"]
     },
     {
       id: "reboot",
       label: "Reboot",
       key: Qt.Key_R,
-      icon: "restart",
+      icon: String.fromCodePoint(0xF0709),
       cmd: ["systemctl", "reboot"]
     },
     {
       id: "shutdown",
       label: "Shutdown",
       key: Qt.Key_S,
-      icon: "power",
+      icon: String.fromCodePoint(0xF0425),
       cmd: ["systemctl", "poweroff"]
     }
   ]
@@ -66,10 +64,17 @@ Scope {
   function toggle() {
     open = !open
   }
+  property var pendingCmd: []
   function run(cmd) {
     open = false
-    // short delay so the overlay is gone before locking/suspending
-    Quickshell.execDetached(["sh", "-c", "sleep 0.15; exec \"$@\"", "sh", ...cmd])
+    pendingCmd = cmd
+    runTimer.restart()
+  }
+  // short delay so the overlay is gone before locking/suspending
+  Timer {
+    id: runTimer
+    interval: 150
+    onTriggered: Quickshell.execDetached(root.pendingCmd)
   }
   property string targetScreen: ""
 
@@ -131,14 +136,12 @@ Scope {
       anchors.centerIn: parent
       spacing: 18
 
-      Image {
+      Text {
         anchors.horizontalCenter: parent.horizontalCenter
-        width: btn.width * root.iconScale
-        height: width
-        fillMode: Image.PreserveAspectFit
-        asynchronous: true
-        sourceSize: Qt.size(256, 256)
-        source: root.iconDir + btn.iconName + (btn.hovered ? "-hover" : "") + ".png"
+        text: btn.iconName
+        color: root.cText
+        font.family: Options.fontFamily
+        font.pixelSize: btn.width * root.iconScale
       }
 
       Text {
@@ -175,7 +178,6 @@ Scope {
                                        === root.targetScreen
 
       visible: root.open
-      // visible: root.open && (root.targetScreen === "" || modelData.name === root.targetScreen)
 
       color: root.cBackdrop
       anchors {

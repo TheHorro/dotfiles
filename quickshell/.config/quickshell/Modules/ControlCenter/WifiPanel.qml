@@ -23,8 +23,7 @@ Rectangle {
       Controls.disconnectWifi()
       return
     }
-    const saved = Controls.savedConnections.indexOf(n.ssid) !== -1
-    if (n.secure && !saved) {
+    if (n.secure && !n.known) {
       pending = n.ssid
       pwd.text = ""
       pwd.forceActiveFocus()

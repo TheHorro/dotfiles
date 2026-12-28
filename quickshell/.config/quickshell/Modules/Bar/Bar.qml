@@ -42,9 +42,6 @@ Scope {
 
       exclusiveZone: implicitHeight
 
-      // implicitHeight: root.height
-      // focusable: false
-
       anchors {
         top: true
         left: true
@@ -64,9 +61,9 @@ Scope {
             left: parent.left
             top: parent.top
             bottom: parent.bottom
-            // verticalCenter: parent.verticalCenter
           }
           spacing: root.moduleSpacing
+
           ModuleContainer {
             id: workspaceModule
             height: barItem.height
@@ -100,36 +97,6 @@ Scope {
               barWindow: panel
             }
           }
-
-          // ModuleContainer {
-          //   id: diskModule
-          //   minHeight: panel.moduleHeight
-          //   padding: root.modulePadding
-          //   verticalPadding: root.verticalPadding
-          //   moduleRadius: root.moduleRadius
-          //
-          //   DiskStats {}
-          // }
-          //
-          // ModuleContainer {
-          //   id: hardwareModule
-          //   minHeight: panel.moduleHeight
-          //   padding: root.modulePadding
-          //   verticalPadding: root.verticalPadding
-          //   moduleRadius: root.moduleRadius
-          //
-          //   HardwareStats {}
-          // }
-          //
-          // ModuleContainer {
-          //   id: networkModule
-          //   minHeight: panel.moduleHeight
-          //   padding: root.modulePadding
-          //   verticalPadding: root.verticalPadding
-          //   moduleRadius: root.moduleRadius
-          //
-          //   NetworkStats {}
-          // }
         }
 
         ModuleContainer {
@@ -149,25 +116,16 @@ Scope {
           }
         }
 
-        // Row {
-        //   id: centerRightRow
-        //
-        //   spacing: root.moduleSpacing
-        //   anchors.left: clockModule.right
-        //   anchors.leftMargin: root.moduleSpacing
-        // }
-
         Row {
           id: rightRow
           anchors {
             right: parent.right
-            // verticalCenter: parent.verticalCenter
-
             top: parent.top
             bottom: parent.bottom
           }
 
           spacing: root.moduleSpacing
+
           ModuleContainer {
             id: audioOutputModule
             height: barItem.height

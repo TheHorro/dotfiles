@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import Quickshell.Hyprland
 import qs.Services
 
 Scope {
@@ -35,12 +36,21 @@ Scope {
       }
     }
   }
+  // Check again only when focus, workspace or fullscreen state changes
+  Connections {
+    target: Hyprland
+    enabled: root.active
+    function onRawEvent(event) {
+      if (["fullscreen", "activewindowv2", "workspacev2", "closewindow"].includes(event.name))
+        fsDebounce.restart()
+    }
+  }
   Timer {
-    interval: 5000
-    running: root.active
-    repeat: true
+    id: fsDebounce
+    interval: 200
     onTriggered: fsProc.running = true
   }
+  Component.onCompleted: fsProc.running = true
 
   // tiny invisible window that carries the inhibitor
   PanelWindow {
@@ -58,8 +68,11 @@ Scope {
     window: inhibitWin
   }
 
-  function sh(cmd) {
-    Quickshell.execDetached(["sh", "-c", cmd])
+  function run(...cmd) {
+    Quickshell.execDetached(cmd)
+  }
+  function dpms(action) {
+    run("hyprctl", "dispatch", 'hl.dsp.dpms({ action = "' + action + '" })')
   }
 
   // dim screen, keyboard backlight off
@@ -68,11 +81,11 @@ Scope {
     timeout: 150
     onIsIdleChanged: {
       if (isIdle) {
-        root.sh("brightnessctl -s set 25")
-        root.sh("brightnessctl -sd rgb:kbd_backlight set 0")
+        root.run("brightnessctl", "-s", "set", "25")
+        root.run("brightnessctl", "-sd", "rgb:kbd_backlight", "set", "0")
       } else {
-        root.sh("brightnessctl -r")
-        root.sh("brightnessctl -rd rgb:kbd_backlight")
+        root.run("brightnessctl", "-r")
+        root.run("brightnessctl", "-rd", "rgb:kbd_backlight")
       }
     }
   }
@@ -82,7 +95,7 @@ Scope {
     enabled: root.active
     timeout: 600
     onIsIdleChanged: if (isIdle)
-                       root.sh("loginctl lock-session")
+                       root.run("loginctl", "lock-session")
   }
 
   // screen off
@@ -90,10 +103,12 @@ Scope {
     enabled: root.active
     timeout: 600
     onIsIdleChanged: {
-      if (isIdle)
-        root.sh("hyprctl dispatch 'hl.dsp.dpms({ action = \"disable\" })'")
-      else
-        root.sh("hyprctl dispatch 'hl.dsp.dpms({ action = \"enable\" })' && brightnessctl -r")
+      if (isIdle) {
+        root.dpms("disable")
+      } else {
+        root.dpms("enable")
+        root.run("brightnessctl", "-r")
+      }
     }
   }
 }

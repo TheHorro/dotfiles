@@ -9,22 +9,21 @@ Singleton {
 
   readonly property string hostname: hostFile.text().trim()
   readonly property bool hasBattery: UPower.displayDevice !== null && UPower.displayDevice.isPresent
-  readonly property bool brightnessCrtl: false
 
   // per-host overrides for anything hardware can't tell you
   readonly property var profiles: ({
                                      "TH-Laptop": {
                                        barHeight: 24,
-                                       brightnessCrtl: true
+                                       brightnessCtrl: true
                                      },
                                      "Horro-arch": {
                                        barHeight: 26,
-                                       brightnessCrtl: false
+                                       brightnessCtrl: false
                                      }
                                    })
   readonly property var profile: profiles[hostname] ?? ({
                                                           barHeight: 24,
-                                                          brightnessCrtl: false
+                                                          brightnessCtrl: false
                                                         })
 
   FileView {

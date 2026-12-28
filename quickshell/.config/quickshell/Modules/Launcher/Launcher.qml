@@ -6,50 +6,104 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import qs.Services
+import "Providers"
 
+// One search bar for everything, like end4's illogical-impulse:
+//   text      apps, open windows, math (qalc), then "run" and "web search"
+//   ;text     clipboard history        :text   emoji
+//   >cmd      commands from PATH       /text   actions (lock, reboot, night light…)
+//   ~/ or /   file browser             Ctrl+O on an app: pick a file to open it with
 Scope {
   id: root
 
   property bool open: false
-  property int mode: 0
   property string query: ""
   property int maxRows: 8
-
-  // from your rofi config
   property var terminal: ["ghostty", "-e"]
   property string fontFamily: Options.fontFamily
   property real fontPt: 12
+  property var pickFor: null          // app waiting for a file (Ctrl+O)
+  property point lastMouse: Qt.point(-1, -1)
+  property bool userMoved: false      // selection was moved by key or mouse since the last edit
 
   readonly property string home: Quickshell.env("HOME")
-
-  // modi: drun,run,filebrowser,window  (labels = display-*; paste your own glyphs if you like)
-  readonly property var modes: [
-    {
-      id: "drun",
-      label: "\uf009  Apps"
-    },
-    {
-      id: "run",
-      label: "\uf120  Run"
-    },
-    {
-      id: "filebrowser",
-      label: "\uf07b  Location"
-    },
-    {
-      id: "window",
-      label: "\uf2d0  Window"
-    }
-  ]
-  readonly property string modeId: modes[mode].id
-
-  property string fbPath: home
-  property var fbEntries: []
-  property var runCommands: []
   property var history: ({})
-  property var pickFor: null          // app waiting for a file (Ctrl+o)
+  property string userPath: ""
 
-  // ---------- history (disable-history: false) ----------
+  readonly property var prefixes: [
+    { prefix: ";", label: "Clipboard" },
+    { prefix: ":", label: "Emoji" },
+    { prefix: ">", label: "Commands" },
+    { prefix: "/", label: "Actions" },
+    { prefix: "~/", label: "Files" }
+  ]
+
+  // ---------- sources ----------
+  AppsProvider { id: apps; launcher: root }
+  WindowsProvider { id: windows; launcher: root }
+  MathProvider { id: math; launcher: root }
+  ClipboardProvider { id: clipboard; launcher: root }
+  EmojiProvider { id: emoji; launcher: root }
+  RunProvider { id: run; launcher: root }
+  FilesProvider { id: files; launcher: root }
+  ActionsProvider { id: actions; launcher: root }
+  FallbackProvider { id: fallback; launcher: root }
+
+  readonly property var providers: ({ apps, windows, math, clipboard, emoji, run, files, actions, fallback })
+
+  function providerFor(item) {
+    return providers[item.provider]
+  }
+
+  // Which sources answer, and with what part of the query
+  readonly property var route: {
+    const q = query
+    if (pickFor)
+      return { sources: ["files"], text: q === "" ? "~/" : q }
+    if (q.startsWith(";"))
+      return { sources: ["clipboard"], text: q.slice(1) }
+    if (q.startsWith(":"))
+      return { sources: ["emoji"], text: q.slice(1) }
+    if (q.startsWith(">"))
+      return { sources: ["run"], text: q.slice(1) }
+    if (q.startsWith("~"))
+      return { sources: ["files"], text: q }
+    if (q.startsWith("/") && q.indexOf("/", 1) === -1)
+      return { sources: ["actions", "files"], text: q, actionText: q.slice(1) }
+    if (q.startsWith("/"))
+      return { sources: ["files"], text: q }
+    return { sources: ["math", "apps", "windows", "fallback"], text: q }
+  }
+
+  // Limits per group when several groups are shown together
+  readonly property var groupLimits: ({ windows: 4, apps: 30, actions: 8 })
+
+  readonly property var results: {
+    history                           // re-rank after a launch
+    const r = route
+    const multi = r.sources.length > 1 && query !== ""
+    const out = []
+    for (const id of r.sources) {
+      const text = id === "actions" ? r.actionText : r.text
+      let list = providers[id].items(text)
+      if (multi && groupLimits[id])
+        list = list.slice(0, groupLimits[id])
+      list = list.slice(0, 400)
+      for (let i = 0; i < list.length; i++)
+        out.push(Object.assign({}, list[i], { header: multi && i === 0 }))
+    }
+    return out
+  }
+  // let slow sources (qalc, ls) start their work outside the results binding
+  onRouteChanged: {
+    for (const id of route.sources) {
+      const p = providers[id]
+      if (p.prepare)
+        p.prepare(id === "actions" ? route.actionText : route.text)
+    }
+  }
+
+  // ---------- history ----------
   FileView {
     id: histFile
     path: root.home + "/.local/state/quickshell/launcher-history.json"
@@ -59,13 +113,18 @@ Scope {
       } catch (e) {}
     }
   }
-  Component.onCompleted: Quickshell.execDetached(["mkdir", "-p", root.home
-                                                  + "/.local/state/quickshell"])
+  Component.onCompleted: Quickshell.execDetached(["mkdir", "-p", root.home + "/.local/state/quickshell"])
 
-  property string userPath: ""
+  function bump(key) {
+    const h = Object.assign({}, history)
+    h[key] = (h[key] || 0) + 1
+    history = h
+    histFile.setText(JSON.stringify(h))
+  }
 
+  // ---------- launching ----------
+  // the login shell's PATH, so commands from ~/.local/bin etc. are found
   Process {
-    id: pathProc
     running: true
     command: [Quickshell.env("SHELL") || "sh", "-ilc", 'printf "__PATH__%s__END__" "$PATH"']
     stdout: StdioCollector {
@@ -77,95 +136,76 @@ Scope {
     }
   }
 
-  onUserPathChanged: if (runCommands.length > 0)
-                       runProc.running = true
-
   function spawn(argv) {
     const p = userPath !== "" ? userPath : Quickshell.env("PATH")
     Quickshell.execDetached(["env", "PATH=" + p].concat(argv))
   }
 
-  function bump(key) {
-    const h = Object.assign({}, history)
-    h[key] = (h[key] || 0) + 1
-    history = h
-    histFile.setText(JSON.stringify(h))
+  // short delay so the launcher is gone before locking/suspending
+  property var pendingCmd: []
+  function runLater(cmd) {
+    pendingCmd = cmd
+    laterTimer.restart()
+  }
+  Timer {
+    id: laterTimer
+    interval: 150
+    onTriggered: Quickshell.execDetached(root.pendingCmd)
   }
 
-  // ---------- data sources ----------
-  Process {
-    id: runProc
-    command: ["sh", "-c",
-      "IFS=:; find $1 -maxdepth 1 \\( -type f -o -type l \\) -executable -printf '%f\\n' 2>/dev/null | sort -u",
-      "sh", root.userPath !== "" ? root.userPath : Quickshell.env("PATH")]
-    stdout: StdioCollector {
-      onStreamFinished: root.runCommands = text.split("\n").filter(l => l !== "")
-    }
-  }
-
-  Process {
-    id: lsProc
-    command: ["sh", "-c", "cd \"$1\" 2>/dev/null && ls -1ApL --group-directories-first", "sh",
-      root.fbPath]
-    stdout: StdioCollector {
-      onStreamFinished: root.fbEntries = text.split("\n").filter(l => l !== "").map(l => l.endsWith(
-                                                                                           "/") ? {
-                                                                                                    name: l.slice(
-                                                                                                            0, -1),
-                                                                                                    dir: true
-                                                                                                  } : {
-        name: l,
-        dir: false
-      })
-    }
-  }
-
-  function reloadDir() {
-    lsProc.running = false
-    lsProc.running = true
-  }
-
-  function prepareMode() {
-    if (modeId === "filebrowser")
-      reloadDir()
-    else if (modeId === "run")
-      runProc.running = true
+  function setQuery(q) {
+    query = q
+    input.text = q
+    input.cursorPosition = q.length
     list.currentIndex = 0
   }
 
-  onModeChanged: prepareMode()
-  onQueryChanged: list.currentIndex = 0
-
-  // ---------- mode handling ----------
-  function openWith(id) {
-    const i = modes.findIndex(m => m.id === id)
-    pickFor = null
-    query = ""
-    fbPath = home
-    mode = i >= 0 ? i : 0
-    prepareMode()
-    open = true
-  }
-
-  function cycleMode(d) {
-    pickFor = null
-    mode = (mode + d + modes.length) % modes.length
+  function activate(item, alt) {
+    if (!item)
+      return
+    if (providerFor(item).activate(item, alt)) {
+      open = false
+      pickFor = null
+    }
   }
 
   function startPick(item) {
-    if (!item || (item.kind !== "drun" && item.kind !== "run"))
+    if (!item || item.provider !== "apps")
       return
     pickFor = item
-    fbPath = home
-    query = ""
-    mode = modes.findIndex(m => m.id === "filebrowser")
+    setQuery("~/")
+  }
+
+  function show(prefix) {
+    pickFor = null
+    open = true
+    setQuery(prefix)
   }
 
   function toggle() {
     if (open)
       open = false
     else
-      openWith("drun")
+      show("")
+  }
+
+  onOpenChanged: {
+    actions.armed = ""
+    if (open) {
+      clipboard.reload()
+      run.reload()
+    }
+  }
+  // late results (qalc, cliphist, ls) should not leave the selection on a lower row
+  // (deferred: the list moves its selection itself while inserting rows)
+  onResultsChanged: Qt.callLater(() => {
+    if (!root.userMoved)
+      list.currentIndex = 0
+  })
+  onQueryChanged: {
+    userMoved = false
+    list.currentIndex = 0
+    actions.armed = ""
   }
 
   IpcHandler {
@@ -173,8 +213,13 @@ Scope {
     function toggle(): void {
       root.toggle()
     }
-    function show(mode: string): void {
-      root.openWith(mode)
+    // old mode names still work: drun, run, filebrowser, window, clipboard, emoji
+    function openMode(mode: string): void {
+      const map = { drun: "", window: "", run: ">", filebrowser: "~/", clipboard: ";", emoji: ":", actions: "/" }
+      root.show(map[mode] ?? "")
+    }
+    function search(text: string): void {
+      root.show(text)
     }
     function close(): void {
       root.open = false
@@ -187,237 +232,61 @@ Scope {
     onPressed: root.toggle()
   }
 
-  // ---------- items + search ----------
-  function rawItems() {
-    if (modeId === "drun") {
-      return DesktopEntries.applications.values.filter(e => !e.noDisplay).map(e => ({
-        key: "drun:" + e.id,
-        name: e.name,
-        sub: e.comment || e.genericName || "",
-        icon: e.icon,
-        glyph: "\uf2d0",
-        kind: "drun",
-        data: e
-      }))
-    }
-
-      if (modeId === "run") {
-      return runCommands.map(c => ({
-      key: "run:" + c,
-      name: c,
-      sub: "",
-      icon: "",
-      glyph: "\uf120",
-      kind: "run",
-      data: c
-    }))
-    }
-
-      if (modeId === "window")
-      return ToplevelManager.toplevels.values.map(t => ({
-      key: "win:" + t.appId + t.title,
-      name: t.title || t.appId,
-      sub: t.appId,
-      icon: t.appId,
-      glyph: "\uf2d0",
-      kind: "window",
-      data: t
-    }))
-
-      const showHidden = query.startsWith(".")
-      const out = [
-      {
-      key: "fb:..",
-      name: "..",
-      sub: "",
-      icon: "",
-      glyph: "\uf07b",
-      kind: "dotdot",
-      data: null
-    }
-      ]
-      for (const e of fbEntries)
-      if (showHidden || !e.name.startsWith("."))
-      out.push({
-      key: "fb:" + e.name,
-      name: e.name,
-      sub: "",
-      icon: "",
-      glyph: e.dir ? "\uf07b" : "\uf15b",
-      kind: e.dir ? "dir" : "file",
-      data: e
-    })
-      return out
-    }
-
-      function score(it, q) {
-      const name = it.name.toLowerCase()
-      if (name === q)
-      return 1000
-      if (name.startsWith(q))
-      return 800
-      if (name.split(/[\s\-_.\/]+/).some(w => w.startsWith(q)))
-      return 600
-      if (name.includes(q))
-      return 400
-      if (it.sub.toLowerCase().includes(q))
-      return 150
-      if (it.kind === "drun") {
-      const e = it.data
-      const extra = ((e.keywords || []).join(" ") + " " + (e.categories || []).join(
-      " ")).toLowerCase()
-      if (extra.includes(q))
-      return 200
-    }
-      let i = 0
-      for (const c of name)
-      if (i < q.length && c === q[i])
-      i++
-      return i === q.length ? 50 : 0
-    }
-
-      readonly property var results: {
-      const q = query.trim().toLowerCase()
-      const h = history
-      const items = rawItems()
-      const hist = it => h[it.key] || 0
-      const sortable = modeId === "drun" || modeId === "run"
-
-      if (q === "") {
-      if (!sortable)
-      return items.slice(0, 400)
-      return items.slice().sort((a, b) => hist(b) - hist(a) || a.name.localeCompare(b.name)).slice(0,
-      400)
-    }
-      return items.map((it, i) => ({
-      it: it,
-      i: i,
-      s: score(it, q)
-    })).filter(x => x.s > 0).map(x => ({
-      it: x.it,
-      i: x.i,
-      s: x.s + Math.min(hist(x.it), 20) * 5
-    })).sort((a, b) => b.s - a.s || (sortable ? a.it.name.localeCompare(b.it.name) : a.i
-      - b.i)).slice(0, 400).map(x => x.it)
-    }
-
-      function resolveIcon(name) {
-      if (!name)
+  function resolveIcon(name) {
+    if (!name)
       return ""
-      if (name.startsWith("/"))
+    if (name.startsWith("/"))
       return "file://" + name
-      let p = Quickshell.iconPath(name, true)
-      if (p !== "")
+    let p = Quickshell.iconPath(name, true)
+    if (p !== "")
       return p
-      p = Quickshell.iconPath(name.toLowerCase(), true)
-      if (p !== "")
+    p = Quickshell.iconPath(name.toLowerCase(), true)
+    if (p !== "")
       return p
-      const e = DesktopEntries.heuristicLookup(name)
-      if (e && e.icon)
+    const e = DesktopEntries.heuristicLookup(name)
+    if (e && e.icon)
       return e.icon.startsWith("/") ? "file://" + e.icon : Quickshell.iconPath(e.icon, true)
-      return ""
-    }
+    return ""
+  }
 
-      // ---------- actions ----------
-      function stripCodes(argv) {
-      return argv.filter(a => !/^%[a-zA-Z]$/.test(a))
-    }
-      function inTerminal(argv) {
-      spawn(terminal.concat(argv))
-    }
+  // ---------- window ----------
+  PanelWindow {
+    id: win
 
-      function launchWith(item, file, termRun) {
-      if (item.kind === "drun") {
-      const e = item.data
-      const argv = stripCodes(e.command)
-      if (file) {
-      const full = argv.concat([file])
-      if (e.runInTerminal)
-      inTerminal(full)
-      else
-      Quickshell.execDetached(full)
-    } else if (e.runInTerminal) {
-      inTerminal(argv)
-    } else {
-      spawn(argv)
-    }
-    } else if (item.kind === "run") {
-      const argv = file ? ["sh", "-c", item.data + " \"$0\"", file] : ["sh", "-c", item.data]
-      if (termRun)
-      inTerminal(argv)
-      else
-      spawn(full)
-    }
-    }
-
-      function navigate(p) {
-      fbPath = p
-      query = ""
-      reloadDir()
-    }
-
-      function activate(item, termRun) {
-      if (!item)
-      return
-      if (item.kind === "drun" || item.kind === "run") {
-      bump(item.key)
-      open = false
-      launchWith(item, null, termRun)
-    } else if (item.kind === "window") {
-      open = false
-      item.data.activate()
-    } else if (item.kind === "dotdot") {
-      navigate(fbPath.replace(/\/[^\/]+\/?$/, "") || "/")
-    } else if (item.kind === "dir") {
-      navigate(fbPath === "/" ? "/" + item.name : fbPath + "/" + item.name)
-    } else if (item.kind === "file") {
-      const path = fbPath === "/" ? "/" + item.name : fbPath + "/" + item.name
-      open = false
-      if (pickFor)
-      launchWith(pickFor, path, false)
-      else
-      spawn(["xdg-open", path])
-    }
-    }
-
-      // ---------- window ----------
-      PanelWindow {
-      id: win
-
-      screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name)
-      ?? Quickshell.screens[0]
-      visible: root.open || card.opacity > 0.01
-      color: Qt.rgba(0, 0, 0, root.open ? 0.35 : 0)
-      anchors {
+    screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
+    visible: root.open || card.opacity > 0.01
+    color: Qt.rgba(0, 0, 0, root.open ? 0.35 : 0)
+    anchors {
       top: true
       bottom: true
       left: true
       right: true
     }
-      exclusionMode: ExclusionMode.Ignore
+    exclusionMode: ExclusionMode.Ignore
 
-      Behavior on color {
+    Behavior on color {
       ColorAnimation {
-      duration: 150
+        duration: 150
+      }
     }
-    }
 
-      WlrLayershell.namespace: "quickshell:launcher"
-      WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.namespace: "quickshell:launcher"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
-      onVisibleChanged: if (visible && root.open)
-      input.forceActiveFocus()
+    onVisibleChanged: if (visible && root.open)
+                        input.forceActiveFocus()
 
-      MouseArea {
+    MouseArea {
       anchors.fill: parent
       onClicked: root.open = false
     }
 
-      Rectangle {
+    Rectangle {
       id: card
-      anchors.centerIn: parent               // location: 0 (center)
-      width: 640
+      anchors.horizontalCenter: parent.horizontalCenter
+      y: Math.round(parent.height * 0.18)
+      width: 680
       height: col.implicitHeight + 24
       radius: 20
       opacity: root.open ? 1 : 0
@@ -426,211 +295,181 @@ Scope {
       border.color: Qt.alpha(Colors.md3.outlineVariant, 0.7)
 
       Behavior on opacity {
-      NumberAnimation {
-      duration: 150
-    }
-    }
+        NumberAnimation {
+          duration: 150
+        }
+      }
 
       MouseArea {
-      anchors.fill: parent
-    }
+        anchors.fill: parent
+      }
 
       ColumnLayout {
-      id: col
-      anchors {
-      left: parent.left
-      right: parent.right
-      top: parent.top
-      margins: 12
-    }
-      spacing: 10
+        id: col
+        anchors {
+          left: parent.left
+          right: parent.right
+          top: parent.top
+          margins: 12
+        }
+        spacing: 10
 
-      // input bar: prompt + entry
-      Rectangle {
-      Layout.fillWidth: true
-      implicitHeight: 48
-      radius: 14
-      color: Colors.md3.surfaceContainerHighest
+        // search bar
+        Rectangle {
+          Layout.fillWidth: true
+          implicitHeight: 52
+          radius: 26
+          color: Colors.md3.surfaceContainerHighest
 
-      RowLayout {
-      anchors.fill: parent
-      anchors.leftMargin: 16
-      anchors.rightMargin: 16
-      spacing: 10
+          RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 18
+            anchors.rightMargin: 18
+            spacing: 12
 
-      Text {
-      text: root.pickFor ? "\uf07b  Open " + root.pickFor.name + " with" :
-      root.modes[root.mode].label
-      color: Colors.md3.primary
-      font.family: root.fontFamily
-      font.pointSize: root.fontPt
-      font.weight: Font.DemiBold
-    }
+            Text {
+              text: root.pickFor ? "\uf07b  Open with " + root.pickFor.name : "\uf002"
+              color: Colors.md3.primary
+              font.family: root.fontFamily
+              font.pointSize: root.fontPt
+              font.weight: Font.DemiBold
+            }
 
-      TextInput {
-      id: input
-      Layout.fillWidth: true
-      text: root.query
-      color: Colors.md3.onSurface
-      selectionColor: Colors.md3.primary
-      selectedTextColor: Colors.md3.onPrimary
-      font.family: root.fontFamily
-      font.pointSize: root.fontPt
-      clip: true
-      focus: true
+            TextInput {
+              id: input
+              Layout.fillWidth: true
+              color: Colors.md3.onSurface
+              selectionColor: Colors.md3.primary
+              selectedTextColor: Colors.md3.onPrimary
+              font.family: root.fontFamily
+              font.pointSize: root.fontPt
+              clip: true
+              focus: true
 
-      onTextEdited: root.query = text
+              onTextEdited: root.query = text
 
-      // your kb-* overrides + rofi defaults for mode switching
-      Keys.onPressed: ev => {
-      const ctrl = (ev.modifiers & Qt.ControlModifier) !== 0
-      const shift = (ev.modifiers & Qt.ShiftModifier) !== 0
-      const k = ev.key
-      const current = list.currentItem ? list.currentItem.modelData : null
-      ev.accepted = true
+              Text {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: input.text === ""
+                text: "Search apps, calculate, or type ; : > / ~ for more"
+                color: Colors.md3.onSurfaceVariant
+                font: input.font
+              }
 
-      if (k === Qt.Key_Escape)
-      root.open = false
-      else if (k === Qt.Key_Down || (ctrl && k === Qt.Key_J))
-      list.currentIndex = Math.min(list.currentIndex + 1, list.count - 1)
-      else if (k === Qt.Key_Up || (ctrl && k === Qt.Key_K))
-      list.currentIndex = Math.max(list.currentIndex - 1, 0)
-      else if ((k === Qt.Key_Return || k === Qt.Key_Enter) && !ctrl)
-      root.activate(current, shift)
-      else if (ctrl && (k === Qt.Key_Z || k === Qt.Key_Y))
-      root.activate(current, false)
-      else if ((shift && k === Qt.Key_Right) || (ctrl && k === Qt.Key_Tab))
-      root.cycleMode(1)
-      else if ((shift && k === Qt.Key_Left) || (ctrl && k === Qt.Key_Backtab))
-      root.cycleMode(-1)
-      else if (ctrl && k === Qt.Key_B)
-      cursorPosition = Math.max(0, cursorPosition - 1)
-      else if (ctrl && k === Qt.Key_F)
-      cursorPosition = Math.min(text.length, cursorPosition + 1)
-      else if (ctrl && k === Qt.Key_O)
-      root.startPick(current)
-      else
-      // rofi: Left/Right/Ctrl+h/Ctrl+l are row-left/right, which do nothing in a single column
-      if ((!shift && (k === Qt.Key_Left || k === Qt.Key_Right)) || (ctrl && (k === Qt.Key_H || k
-      === Qt.Key_L))) {} else
-      ev.accepted = false
-    }
-    }
-    }
-    }
+              Keys.onPressed: ev => {
+                const ctrl = (ev.modifiers & Qt.ControlModifier) !== 0
+                const shift = (ev.modifiers & Qt.ShiftModifier) !== 0
+                const k = ev.key
+                const current = list.currentItem ? list.currentItem.modelData : null
+                ev.accepted = true
 
-      // current folder (filebrowser)
-      Text {
-      Layout.fillWidth: true
-      visible: root.modeId === "filebrowser"
-      text: root.fbPath.replace(root.home, "~")
-      color: Colors.md3.onSurfaceVariant
-      font.family: root.fontFamily
-      font.pointSize: root.fontPt - 2
-      elide: Text.ElideMiddle
-    }
+                if (k === Qt.Key_Escape) {
+                  if (root.pickFor) {
+                    root.pickFor = null
+                    root.setQuery("")
+                  } else {
+                    root.open = false
+                  }
+                } else if (k === Qt.Key_Down || (ctrl && k === Qt.Key_J) || (!shift && k === Qt.Key_Tab)) {
+                  root.userMoved = true
+                  list.currentIndex = Math.min(list.currentIndex + 1, list.count - 1)
+                } else if (k === Qt.Key_Up || (ctrl && k === Qt.Key_K) || k === Qt.Key_Backtab) {
+                  root.userMoved = true
+                  list.currentIndex = Math.max(list.currentIndex - 1, 0)
+                }
+                else if (k === Qt.Key_Return || k === Qt.Key_Enter)
+                  root.activate(current, shift)
+                else if (ctrl && k === Qt.Key_O)
+                  root.startPick(current)
+                // Backspace on an empty sub-folder query goes one folder up
+                else if (k === Qt.Key_Backspace && text.endsWith("/") && text.length > 1
+                         && root.route.sources[0] === "files")
+                  root.setQuery(text.slice(0, -1).replace(/[^\/]*$/, ""))
+                else
+                  ev.accepted = false
+              }
+            }
+          }
+        }
 
-      ListView {
-      id: list
-      Layout.fillWidth: true
-      Layout.preferredHeight: root.maxRows * 56
-      clip: true
-      spacing: 4
-      currentIndex: 0
-      boundsBehavior: Flickable.StopAtBounds
-      highlightMoveDuration: 0
-      model: ScriptModel {
-      values: root.results
-    }
+        // prefix hints while the bar is empty
+        Flow {
+          Layout.fillWidth: true
+          visible: root.query === "" && !root.pickFor
+          spacing: 6
 
-      onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
+          Repeater {
+            model: root.prefixes
+            delegate: Rectangle {
+              id: chip
+              required property var modelData
+              width: chipText.implicitWidth + 20
+              height: 28
+              radius: 14
+              color: chipMa.containsMouse ? Colors.md3.secondaryContainer : Colors.md3.surfaceContainerHighest
 
-      delegate: Rectangle {
-      id: item
-      required property var modelData
-      required property int index
-      readonly property bool current: ListView.isCurrentItem
-      readonly property string iconSrc: root.resolveIcon(modelData.icon)
+              Text {
+                id: chipText
+                anchors.centerIn: parent
+                text: chip.modelData.prefix + "  " + chip.modelData.label
+                color: Colors.md3.onSurfaceVariant
+                font.family: root.fontFamily
+                font.pointSize: root.fontPt - 3
+              }
+              MouseArea {
+                id: chipMa
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                  root.setQuery(chip.modelData.prefix)
+                  input.forceActiveFocus()
+                }
+              }
+            }
+          }
+        }
 
-      width: ListView.view.width
-      height: 52
-      radius: 12
-      color: current ? Colors.md3.primaryContainer : "transparent"
+        ListView {
+          id: list
+          Layout.fillWidth: true
+          Layout.preferredHeight: root.maxRows * 56
+          clip: true
+          spacing: 4
+          currentIndex: 0
+          boundsBehavior: Flickable.StopAtBounds
+          highlightMoveDuration: 0
+          model: ScriptModel {
+            values: root.results
+          }
 
-      RowLayout {
-      anchors.fill: parent
-      anchors.leftMargin: 12
-      anchors.rightMargin: 12
-      spacing: 12
+          onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
 
-      Item {
-      Layout.preferredWidth: 32
-      Layout.preferredHeight: 32
+          delegate: LauncherRow {
+            fontFamily: root.fontFamily
+            fontPt: root.fontPt
+            iconSource: root.resolveIcon(modelData.icon)
+            // only follow real mouse movement, not rows sliding under a resting pointer
+            onHovered: pos => {
+              if (pos.x === root.lastMouse.x && pos.y === root.lastMouse.y)
+                return
+              root.lastMouse = pos
+              root.userMoved = true
+              list.currentIndex = index
+            }
+            onActivated: root.activate(modelData, false)
+          }
 
-      Image {
-      id: appIcon
-      anchors.fill: parent
-      visible: item.iconSrc !== "" && status !== Image.Error
-      source: item.iconSrc
-      sourceSize: Qt.size(64, 64)
-      fillMode: Image.PreserveAspectFit
-      asynchronous: true
+          Text {
+            anchors.centerIn: parent
+            visible: list.count === 0
+            text: root.route.sources[0] === "clipboard" ? "Clipboard is empty" : "No results"
+            color: Colors.md3.onSurfaceVariant
+            font.family: root.fontFamily
+            font.pointSize: root.fontPt
+          }
+        }
+      }
     }
-      Text {
-      anchors.centerIn: parent
-      visible: !appIcon.visible
-      text: item.modelData.glyph
-      color: item.current ? Colors.md3.onPrimaryContainer : Colors.md3.onSurfaceVariant
-      font.family: root.fontFamily
-      font.pixelSize: 20
-    }
-    }
-
-      ColumnLayout {
-      Layout.fillWidth: true
-      spacing: 0
-
-      Text {
-      Layout.fillWidth: true
-      text: item.modelData.name
-      color: item.current ? Colors.md3.onPrimaryContainer : Colors.md3.onSurface
-      font.family: root.fontFamily
-      font.pointSize: root.fontPt
-      elide: Text.ElideRight
-    }
-      Text {
-      Layout.fillWidth: true
-      visible: text !== ""
-      text: item.modelData.sub
-      color: item.current ? Qt.alpha(Colors.md3.onPrimaryContainer, 0.75) :
-      Colors.md3.onSurfaceVariant
-
-      font.family: root.fontFamily
-      font.pointSize: root.fontPt - 3
-      elide: Text.ElideRight
-    }
-    }
-    }
-
-      MouseArea {
-      anchors.fill: parent
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onPositionChanged: list.currentIndex = item.index
-      onClicked: root.activate(item.modelData, false)
-    }
-    }
-
-      Text {
-      anchors.centerIn: parent
-      visible: list.count === 0
-      text: "No results"
-      color: Colors.md3.onSurfaceVariant
-      font.family: root.fontFamily
-      font.pointSize: root.fontPt
-    }
-    }
-    }
-    }
-    }
-    }
+  }
+}

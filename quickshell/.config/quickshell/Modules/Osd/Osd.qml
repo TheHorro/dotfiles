@@ -38,14 +38,16 @@ Scope {
 
   property real volumeStep: 5
   property var targetScreen: null
+  property var trackPlayer: null
+  property bool awaitingTrack: false
   property string titleBefore: ""
   property string pendingIcon: ""
-  property int pollTicks: 0
   property string kbdDevice: "rgb:kbd_backlight"
 
   property string kbdLed: "platform::kbd_backlight"
   property int kbdLast: -1
   property int kbdMax: 1
+  property bool kbdAvailable: false
 
   function showTrack(icon) {
     const p = root.trackPlayer
@@ -60,32 +62,12 @@ Scope {
     trackPlayer = p
     titleBefore = p.trackTitle || ""
     pendingIcon = icon
-    pollTicks = 0
+    awaitingTrack = true
     trackShowTimer.stop()
-    trackPoll.restart()
+    trackTimeout.restart()
   }
 
-  // Check the title every 100 ms for up to 3 s
-  //
-  Timer {
-    id: trackPoll
-    interval: 100
-    repeat: true
-    onTriggered: {
-      root.pollTicks++
-      const p = root.trackPlayer
-      if (!p || root.pollTicks > 40) {          // 4 s
-        stop()
-        hideTimer.restart()
-        // give up and hide normally
-        return
-      }
-      if (p.trackTitle && p.trackTitle !== root.titleBefore) {
-        stop()
-        trackShowTimer.restart()
-      }
-    }
-  }
+  // Short delay so the artist has arrived together with the new title
   Timer {
     id: trackShowTimer
     interval: 150
@@ -94,17 +76,24 @@ Scope {
 
   // Stop waiting if the title never changes (single track, end of queue)
   Timer {
-    id: trackTimer
-    interval: 2500
-    onTriggered: root.awaitingTrack = false
+    id: trackTimeout
+    interval: 4000
+    onTriggered: {
+      root.awaitingTrack = false
+      hideTimer.restart()
+    }
   }
 
   Connections {
-    target: root.player
+    target: root.trackPlayer
     ignoreUnknownSignals: true
     function onTrackTitleChanged() {
-      if (root.awaitingTrack)
-        trackShowTimer.restart()
+      const t = root.trackPlayer.trackTitle
+      if (!root.awaitingTrack || !t || t === root.titleBefore)
+        return
+      root.awaitingTrack = false
+      trackTimeout.stop()
+      trackShowTimer.restart()
     }
   }
 
@@ -128,9 +117,9 @@ Scope {
       return
     root.lastShowAt = now
 
-    console.log("osd show:", label, "| was shown:", root.shown)
     if (!root.shown)
       root.targetScreen = root.focusedScreen()
+    root.hint = ""
     root.icon = icon
     root.label = label
     root.value = value
@@ -277,32 +266,38 @@ Scope {
     }
   }
 
-  Process {
-    id: kbdPoll
-    command: ["sh", "-c", "d=/sys/class/leds/" + root.kbdLed
-      + "; echo $(cat $d/brightness) $(cat $d/max_brightness)"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        const f = text.trim().split(" ")
-        const cur = parseInt(f[0])
-        const max = parseInt(f[1])
-        if (isNaN(cur) || isNaN(max) || max <= 0)
-          return
-        root.kbdMax = max
-        if (root.kbdLast >= 0 && cur !== root.kbdLast && root.ready)
-          root.show("\uf11c", max <= 10 ? cur + " / " + max : Math.round(cur / max * 100) + "%", cur
-                    / max, true, cur === 0)
-        root.kbdLast = cur
-      }
-    }
+  // sysfs sends no change events, so read the files directly instead of starting a shell
+  FileView {
+    id: kbdBrightness
+    path: "/sys/class/leds/" + root.kbdLed + "/brightness"
+    blockLoading: true
+    printErrors: false
+  }
+  FileView {
+    id: kbdMaxBrightness
+    path: "/sys/class/leds/" + root.kbdLed + "/max_brightness"
+    blockLoading: true
+    printErrors: false
+    // Only poll when the machine actually has this LED
+    onLoaded: root.kbdAvailable = true
   }
 
   Timer {
     interval: 300
-    running: true
+    running: root.kbdAvailable
     repeat: true
-    onTriggered: if (!kbdPoll.running)
-                   kbdPoll.running = true
+    onTriggered: {
+      kbdBrightness.reload()
+      const cur = parseInt(kbdBrightness.text())
+      const max = parseInt(kbdMaxBrightness.text())
+      if (isNaN(cur) || isNaN(max) || max <= 0)
+        return
+      root.kbdMax = max
+      if (root.kbdLast >= 0 && cur !== root.kbdLast && root.ready)
+        root.show("\uf11c", max <= 10 ? cur + " / " + max : Math.round(cur / max * 100) + "%", cur
+                  / max, true, cur === 0)
+      root.kbdLast = cur
+    }
   }
 
   Process {
@@ -314,6 +309,46 @@ Scope {
         root.show(on ? "\uf023" : "\uf09c", on ? "Caps Lock on" : "Caps Lock off", 0, false, false)
       }
     }
+  }
+
+  // ---------- Hyprland events ----------
+  property string lastLayout: ""
+  property string hint: ""             // extra muted text, only used for submaps
+  // key hints for the submaps in hypr/hyprland/binds.lua
+  readonly property var submapHints: ({
+      resize: "hjkl resize  ⇧ faster  m move  Esc done",
+      move: "hjkl move  ⇧ swap  1-5 workspace  v resize  Esc done"
+    })
+  readonly property var submapIcons: ({
+      resize: "\uf065",
+      move: "\uf047"
+    })
+
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (event.name === "activelayout") {
+        // "keyboard,layout name"; every keyboard reports it, so only show real changes
+        const layout = event.data.slice(event.data.indexOf(",") + 1)
+        if (root.lastLayout !== "" && layout !== root.lastLayout && root.ready)
+          root.show("\uf11c", layout, 0, false, false)
+        root.lastLayout = layout
+      } else if (event.name === "submap") {
+        // empty name = back to the normal binds
+        if (event.data === "")
+          root.show("\uf00c", "Normal mode", 0, false, false)
+        else
+          root.showSticky(root.submapIcons[event.data] ?? "\uf065", event.data.charAt(0).toUpperCase()
+                          + event.data.slice(1) + " mode", root.submapHints[event.data] ?? "")
+      }
+    }
+  }
+
+  // stays visible until the submap ends
+  function showSticky(icon, label, hint) {
+    show(icon, label, 0, false, false)
+    root.hint = hint
+    hideTimer.stop()
   }
 
   IpcHandler {
@@ -447,6 +482,13 @@ Scope {
 
           Layout.maximumWidth: 320
           elide: Text.ElideRight
+        }
+
+        Text {
+          visible: root.hint !== ""
+          text: root.hint
+          color: Colors.shell.textMuted
+          font.pixelSize: 14
         }
       }
     }
