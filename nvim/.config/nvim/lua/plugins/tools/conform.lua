@@ -30,7 +30,7 @@ return {
 			markdown = { "prettierd", "prettier", stop_after_first = true },
 			graphql = { "prettierd", "prettier", stop_after_first = true },
 			-- Qt / Quickshell
-			qml = { "qmlformat" },
+			qml = { "/usr/lib/qt6/bin/qmlformat" },
 
 			-- Systems / scripting
 			lua = { "stylua" },
