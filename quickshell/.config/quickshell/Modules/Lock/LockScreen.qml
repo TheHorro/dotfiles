@@ -27,13 +27,53 @@ Scope {
   }
 
   function lock() {
-    if (!sessionLock.locked)
+    if (!sessionLock.locked) {
       sessionLock.locked = true
+      disableVrr()
+    }
   }
 
   LockContext {
     id: lockContext
-    onUnlocked: sessionLock.locked = false
+    onUnlocked: root.unlock()
+  }
+
+  // VRR off while locked: the lock screen redraws rarely, and with a fullscreen game behind it the
+  // refresh rate drops so low that the panels flicker. The previous mode is restored on unlock.
+  property int savedVrr: -1
+  Process {
+    id: vrrRead
+    command: ["hyprctl", "-j", "getoption", "misc.vrr"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        let mode = -1
+        try {
+          mode = JSON.parse(text).int
+        } catch (e) {}
+        // only remember a real mode; a second read while already off must not overwrite it
+        if (mode > 0)
+          root.savedVrr = mode
+        if (mode > 0)
+          Quickshell.execDetached(["hyprctl", "eval", "hl.config({ misc = { vrr = 0 } })"])
+      }
+    }
+  }
+  function disableVrr() {
+    if (savedVrr <= 0)
+      vrrRead.running = true
+  }
+  function restoreVrr() {
+    if (savedVrr <= 0)
+      return
+    Quickshell.execDetached(["hyprctl", "eval", "hl.config({ misc = { vrr = " + savedVrr + " } })"])
+    savedVrr = -1
+  }
+
+  // every unlock goes through here (password or "loginctl unlock-session");
+  // WlSessionLock does not signal when we set locked = false ourselves
+  function unlock() {
+    sessionLock.locked = false
+    restoreVrr()
   }
 
   WlSessionLock {
@@ -71,7 +111,7 @@ Scope {
         else if (ours && line.includes(".Session.Lock ("))
           root.lock()
         else if (ours && line.includes(".Session.Unlock ("))
-          sessionLock.locked = false
+          root.unlock()
       }
     }
   }
@@ -101,7 +141,7 @@ Scope {
   }
   Connections {
     target: sessionLock
-    function onSecureChanged() {
+    function onSecureStateChanged() {
       if (sessionLock.secure && releaseTimer.running) {
         releaseTimer.stop()
         // one more frame so the lock surface is actually drawn before the screen goes dark

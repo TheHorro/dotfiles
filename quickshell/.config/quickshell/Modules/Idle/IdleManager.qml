@@ -103,10 +103,14 @@ Scope {
     enabled: root.active
     timeout: 600
     onIsIdleChanged: {
+      // Waking is left to Hyprland (mouse_move/key_press_enables_dpms).
+      // "Not idle" is also reported when an inhibitor appears (e.g. a
+      // short media playback), which used to switch the screens back on.
       if (isIdle) {
         root.dpms("disable")
       } else {
-        root.dpms("enable")
+        console.log("idle: resumed (mediaPlaying=" + root.mediaPlaying
+                    + ", fullscreen=" + root.fullscreenActive + ")")
         root.run("brightnessctl", "-r")
       }
     }
