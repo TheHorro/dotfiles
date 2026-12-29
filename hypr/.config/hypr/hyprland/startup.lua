@@ -27,6 +27,10 @@ if uname == "Horro-arch" then
 		-- vrr = 1,
 		supports_hdr = -1,
 	})
+	utils.setupWorkspaces({
+		{ monitor = "desc:AOC U34G3G3R3 QFIMBJA001070", offset = 0 },
+		{ monitor = "desc:AOC Q27G2G3R3B RTEN3HA013836", offset = 10 },
+	})
 elseif uname == "TH-Laptop" then
 	hl.monitor({
 		output = "eDP-1",
@@ -37,19 +41,13 @@ elseif uname == "TH-Laptop" then
 		cm = "srgb",
 		vrr = 0,
 	})
+
+	utils.setupWorkspaces({
+		{ monitor = "eDP-1", offset = 0 },
+		{ monitor = "HDMI-A-1", offset = 10, persistent = false },
+	})
 end
 
--- on initial loading, the monitors aren't added yet
-hl.on("monitor.added", function(monitor)
-	utils.setupMonitor(monitor)
-end)
-
--- on reloading, the monitors are already added
-utils.setupMonitors(hl.get_monitors())
-
-hl.on("monitor.removed", function(monitor)
-	utils.teardownMonitor(monitor)
-end)
 
 -- Toolkit Backend
 hl.env("GDK_BACKEND", "wayland,x11,*")

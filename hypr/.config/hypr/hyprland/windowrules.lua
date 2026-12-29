@@ -160,6 +160,13 @@ if utils.uname() == "Horro-arch" then
 	})
 end
 
+-- No VRR for browsers: fullscreen videos run at 24-60 fps and make the panels flicker
+hl.window_rule({
+	name = "Browsers without VRR",
+	match = { class = "^(brave-browser|firefox|chromium|vlc|mpv)$" },
+	no_vrr = true,
+})
+
 -- Layer rule: no animation for hyprshot selection
 hl.layer_rule({ match = { namespace = "selection" }, no_anim = true })
 

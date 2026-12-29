@@ -70,7 +70,8 @@ hl.config({
 		font_family = "CaskaydiaCove Nerd Font",
 		mouse_move_enables_dpms = true,
 		key_press_enables_dpms = true,
-		vrr = 2,
+		-- VRR only for fullscreen windows with content type "game"/"video" (see the gaming tag in windowrules.lua)
+		vrr = 3,
 	},
 })
 
