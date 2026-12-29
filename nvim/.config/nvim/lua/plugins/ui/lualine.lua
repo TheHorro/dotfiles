@@ -26,7 +26,7 @@ return {
 					tabline = 1000,
 					winbar = 1000,
 				},
-				disabled_filetypes = { statusline = { "dashboard", "alpha", "starter" } },
+				disabled_filetypes = { statusline = { "snacks_dashboard" } },
 			},
 			sections = {
 				lualine_a = { mode },

@@ -31,9 +31,6 @@ return {
     -- move the cursor
     vim.g.mkdp_refresh_slow = 1
 
-    -- specify browser path
-    vim.g.mkdp_path_to_chrome = "brave"
-
     -- set log level (debug, info, warn, error)
     vim.g.mkdp_log_level = 'warn'
   end,

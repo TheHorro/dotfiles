@@ -72,34 +72,7 @@ return {
     end,
   },
   {
-    -- GRUVBOX
-    "ellisonleao/gruvbox.nvim",
-    priority = 1000, -- make sure to load this before all the other start plugins
-    config = function()
-      require("gruvbox").setup({
-        overrides = {
-          SignColumn = { bg = "#282828" },
-          NvimTreeCutHL = { fg = "#fb4934", bg = "#282828" },
-          NvimTreeCopiedHL = { fg = "#b8bb26", bg = "#282828" },
-          DiagnosticSignError = { fg = "#fb4934", bg = "#282828" },
-          DiagnosticSignWarn = { fg = "#fabd2f", bg = "#282828" },
-          DiagnosticSignHint = { fg = "#8ec07c", bg = "#282828" },
-          DiagnosticSignInfo = { fg = "#d3869b", bg = "#282828" },
-          DiffText = { fg = "#ebdbb2", bg = "#3c3836" },
-          DiffAdd = { fg = "#ebdbb2", bg = "#32361a" },
-          -- Markdown comment highlighting (muted)
-          htmlComment = { fg = "#928374", italic = true },
-          htmlCommentPart = { fg = "#928374", italic = true },
-          markdownHtmlComment = { fg = "#928374", italic = true },
-          RenderMarkdownHtmlComment = { fg = "#928374", italic = true },
-        },
-      })
-    end,
-  },
-  {
     "itchyny/landscape.vim",
-    lazy = false,
-    priority = 1000,
     config = function()
       --      vim.cmd([[colorscheme landscape]])
     end,
@@ -170,6 +143,18 @@ return {
         palette_overrides = {},
         overrides = {
           Pmenu = { bg = "" }, -- Completion menu background
+          SignColumn = { bg = "#282828" },
+          DiagnosticSignError = { fg = "#fb4934", bg = "#282828" },
+          DiagnosticSignWarn = { fg = "#fabd2f", bg = "#282828" },
+          DiagnosticSignHint = { fg = "#8ec07c", bg = "#282828" },
+          DiagnosticSignInfo = { fg = "#d3869b", bg = "#282828" },
+          DiffText = { fg = "#ebdbb2", bg = "#3c3836" },
+          DiffAdd = { fg = "#ebdbb2", bg = "#32361a" },
+          -- Markdown comment highlighting (muted)
+          htmlComment = { fg = "#928374", italic = true },
+          htmlCommentPart = { fg = "#928374", italic = true },
+          markdownHtmlComment = { fg = "#928374", italic = true },
+          RenderMarkdownHtmlComment = { fg = "#928374", italic = true },
         },
         dim_inactive = false,
         transparent_mode = true,
@@ -241,7 +226,6 @@ return {
   -- NOTE: neosolarized
   {
     "craftzdog/solarized-osaka.nvim",
-    lazy = false,
     config = function()
       require("solarized-osaka").setup({
         transparent = true,

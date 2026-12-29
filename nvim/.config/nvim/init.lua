@@ -1,3 +1,4 @@
+vim.loader.enable()
 require("core")
 require("plugins")
 -- vim.cmd("colorscheme nightfox")

@@ -4,7 +4,7 @@
 -- This module configures todo-comments.nvim for enhanced TODO highlighting
 -- and navigation. It provides:
 -- - Syntax highlighting for TODO, HACK, NOTE, FIX, WARNING etc.
--- - Integration with Telescope for searching TODOs
+-- - Snacks picker for searching TODOs
 -- - Keymappings for navigating between TODOs
 -- - Custom colors for different comment types
 --
@@ -16,10 +16,9 @@ return {
   'folke/todo-comments.nvim',
   dependencies = {
     'nvim-lua/plenary.nvim',
-    'nvim-telescope/telescope.nvim',
   },
   event = { 'BufReadPost', 'BufNewFile' },
-  cmd = { 'TodoTelescope', 'TodoQuickFix', 'TodoLocList', 'TodoTrouble' },
+  cmd = { 'TodoQuickFix', 'TodoLocList', 'TodoTrouble' },
   keys = {
     { "]t", function() require("todo-comments").jump_next() end, desc = "Next todo comment" },
     { "[t", function() require("todo-comments").jump_prev() end, desc = "Previous todo comment" },
@@ -53,31 +52,6 @@ return {
         test = { "Identifier", "#FF00FF" },
       },
 
-      -- Patterns used to match comments
-      patterns = {
-        { pattern = [[(KEYWORDS)\s*:]], },   -- TODO: make this work
-        { pattern = [[(KEYWORDS)\s*]], },    -- TODO make this work
-        { pattern = [[^\s*(KEYWORDS):]], },  -- At the beginning of line
-        { pattern = [[^\s*(KEYWORDS)\s]], }, -- At the beginning of line
-      },
-
-      -- How comments are displayed in the list
-      format = {
-        -- Set to nil to use default
-        -- FIX = { icon = icon, color = "error" },
-        -- TODO = { icon = icon, color = "info" },
-        -- HACK = { icon = icon, color = "warning" },
-        -- WARN = { icon = icon, color = "warning" },
-        -- PERF = { icon = icon, color = "default" },
-        -- NOTE = { icon = icon, color = "hint" },
-        -- TEST = { icon = icon, color = "test" },
-      },
-
-      -- LSP integration
-      lsp_client_names = {
-        "null-ls",
-      },
-
       -- Merge keywords from LSP diagnostics sources
       merge_keywords = true,
 
@@ -109,18 +83,12 @@ return {
       },
     })
 
-    -- Add Telescope integration
-    local has_telescope, telescope = pcall(require, "telescope")
-    if has_telescope then
-      telescope.load_extension("todo-comments")
-    end
-
     -- Add which-key mappings using modern API
     local has_which_key, which_key = pcall(require, "which-key")
     if has_which_key then
       which_key.add({
         -- Add to FIND group (ft = find todos)
-        { "<leader>ft", "<cmd>TodoTelescope<CR>", desc = "todos", icon = "󰄬" },
+        { "<leader>ft", function() Snacks.picker.todo_comments() end, desc = "todos", icon = "󰄬" },
 
         -- NOTE: TODO group is now under <leader>t (was <leader>T) to avoid conflict with TEMPLATES
         -- The actual TODO mappings are defined in which-key.lua

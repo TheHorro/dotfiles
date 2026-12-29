@@ -6,12 +6,11 @@ return {
 		vim.diagnostic.config({
 			virtual_text = false,
 			signs = {
-				active = true,
-				values = {
-					{ name = "DiagnosticSignError", text = "" },
-					{ name = "DiagnosticSignWarn", text = "" },
-					{ name = "DiagnosticSignInfo", text = "󰠠" },
-					{ name = "DiagnosticSignHint", text = "" },
+				text = {
+					[vim.diagnostic.severity.ERROR] = "",
+					[vim.diagnostic.severity.WARN] = "",
+					[vim.diagnostic.severity.INFO] = "󰠠",
+					[vim.diagnostic.severity.HINT] = "",
 				},
 			},
 			underline = true,
@@ -28,6 +27,7 @@ return {
 		local function root_with_lang(bufnr, on_dir)
 			bufnr = bufnr or vim.api.nvim_get_current_buf()
 			local root = vim.fs.root(bufnr, { ".git", ".ltex", "main.tex" })
+				or vim.fs.dirname(vim.api.nvim_buf_get_name(bufnr))
 			if root then
 				local f = io.open(root .. "/.ltex-lang", "r")
 				if f then
@@ -51,8 +51,7 @@ return {
 					Lua = {
 						runtime = { version = "LuaJIT" },
 						diagnostics = {
-							globals = { "vim", "require", "pcall" },
-							ignoredPatterns = { "Unused local" },
+							globals = { "vim" },
 						},
 						workspace = {
 							checkThirdParty = false,
@@ -74,7 +73,7 @@ return {
 			capabilities = capabilities,
 			settings = {
 				texlab = {
-					build = { onSave = true },
+					build = { onSave = false }, -- vimtex compiles continuously
 					chktex = { onEdit = false, onOpenAndSave = false },
 					diagnostics = {
 						ignoredPatterns = { "Unused label" },
@@ -102,15 +101,23 @@ return {
 				if lang and lang ~= "" then
 					client.config.settings.ltex.language = lang
 				end
-				if vim.g.ltex_extra_initialized then
-					return
+				local ltex_extra = require("ltex_extra")
+				if not vim.g.ltex_extra_initialized then
+					vim.g.ltex_extra_initialized = true
+					local langs = { client.config.settings.ltex.language }
+					for _, l in ipairs({ "de-DE", "en-GB" }) do
+						if not vim.tbl_contains(langs, l) then
+							table.insert(langs, l)
+						end
+					end
+					ltex_extra.setup({
+						load_langs = langs,
+						path = (client.config.root_dir or vim.fn.getcwd()) .. "/.ltex",
+					})
 				end
-				vim.g.ltex_extra_initialized = true
-				require("ltex_extra").setup({
-					load_langs = { client.config.settings.ltex.language },
-					path = client.config.root_dir .. "/.ltex", -- vim.fs.dirname(vim.api.nvim_buf_get_name(bufnr)), -- or your root, see below
-					init_check = true,
-				})
+				-- setup() only reads the .ltex files when it sees the client attach. Here the
+				-- client is already attached, so read them explicitly (also after :lsp restart).
+				ltex_extra.reload()
 			end,
 		})
 
@@ -141,7 +148,7 @@ return {
 			capabilities = capabilities,
 			init_options = {
 				settings = {
-					lineLength = 120,
+					lineLength = 100,
 					lint = {
 						select = { "E", "F", "I", "UP" }, -- pycodestyle, pyflakes, isort, pyupgrade
 					},

@@ -17,45 +17,55 @@ return {
 		---@class snacks.indent.Config
 		indent = {
 			enabled = true,
-			priority = 1,
-			char = "│",
-			only_scope = false,
-			only_current = false,
-			animate = { enabled = false },
-			hl = {
-				-- "#E06C75",
-				-- "#E5E07B",
-				-- "#61AFEF",
-				-- "#D19A66",
-				-- "#98C379",
-				-- "#C678DD",
-				-- "#56B6C2",
-				-- "#ABB2BF",
-				"SnacksIndent0",
-				"SnacksIndent1",
-				"SnacksIndent2",
-				"SnacksIndent3",
-				"SnacksIndent4",
-				"SnacksIndent5",
-				"SnacksIndent6",
-				"SnacksIndent7",
-				-- "SnacksIndent8",
-			},
-			exclude = {
-				filetypes = {
-					"help",
-					"alpha",
-					"dashboard",
-					"neo-tree",
-					"Trouble",
-					"lazy",
-					"mason",
-					"notify",
-					"toggleterm",
-					"tex",
-					"markdown",
+			indent = {
+				priority = 1,
+				char = "│",
+				only_scope = false,
+				only_current = false,
+				-- Rainbow guides, colors are set in config() below
+				hl = {
+					"SnacksIndent1",
+					"SnacksIndent2",
+					"SnacksIndent3",
+					"SnacksIndent4",
+					"SnacksIndent5",
+					"SnacksIndent6",
+					"SnacksIndent7",
+					"SnacksIndent8",
 				},
 			},
+			animate = { enabled = false },
+			scope = {
+				enabled = true,
+				priority = 200,
+				underline = false,
+				hl = "SnacksIndentScope",
+			},
+			chunk = {
+				-- set to true to draw scopes as ┌─ └─ chunks instead of a line
+				enabled = true,
+				-- only show chunk scopes in the current window
+				only_current = false,
+				priority = 200,
+				hl = "SnacksIndentChunk", ---@type string|string[] hl group for chunk scopes
+				char = {
+					corner_top = "┌",
+					corner_bottom = "└",
+					-- corner_top = "╭",
+					-- corner_bottom = "╰",
+					horizontal = "─",
+					vertical = "│",
+					arrow = ">",
+				},
+			},
+			-- No guides in these filetypes or in special buffers
+			filter = function(buf)
+				local excluded = { "help", "dashboard", "Trouble", "lazy", "mason", "notify", "tex", "markdown" }
+				return vim.g.snacks_indent ~= false
+					and vim.b[buf].snacks_indent ~= false
+					and vim.bo[buf].buftype == ""
+					and not vim.tbl_contains(excluded, vim.bo[buf].filetype)
+			end,
 		},
 		---@class snacks.input.Config
 		input = {
@@ -91,30 +101,7 @@ return {
 		-- notify = { enabled = true },
 		quickfile = { enabled = true },
 		rename = { enabled = true },
-		-- scope = { enabled = true },
-		---@class snacks.indent.Scope.Config: snacks.scope.Config
-		scope = {
-			enabled = true,
-			priority = 200,
-			underline = true,
-			hl = "SnacksIndentScope",
-		},
-		chunk = {
-			enabled = true,
-			-- only show chunk scopes in the current window
-			only_current = false,
-			priority = 200,
-			hl = "SnacksIndentChunk", ---@type string|string[] hl group for chunk scopes
-			char = {
-				corner_top = "┌",
-				corner_bottom = "└",
-				-- corner_top = "╭",
-				-- corner_bottom = "╰",
-				horizontal = "─",
-				vertical = "│",
-				arrow = ">",
-			},
-		},
+		scope = { enabled = true },
 
 		statuscolumn = { enabled = false },
 		terminal = { enabled = true },
@@ -135,16 +122,18 @@ return {
 			"#ABB2BF",
 		}
 
-		for i, color in ipairs(indent_colors) do
-			vim.api.nvim_set_hl(0, "SnacksIndent" .. i, { fg = color, nocombine = true })
+		local function set_indent_hl()
+			for i, color in ipairs(indent_colors) do
+				vim.api.nvim_set_hl(0, "SnacksIndent" .. i, { fg = color, nocombine = true })
+			end
+			vim.api.nvim_set_hl(0, "SnacksIndentScope", { fg = "#C678DD", bold = true, nocombine = true })
 		end
-
-		vim.api.nvim_set_hl(0, "SnacksIndentScope", { fg = "#C678DD", bold = true, nocombine = true })
+		set_indent_hl()
+		-- Colorschemes clear highlights, so set them again after every switch
+		vim.api.nvim_create_autocmd("ColorScheme", { callback = set_indent_hl })
 
 		local snacks = require("snacks")
 		snacks.setup(opts)
-		-- Use Snacks for the native vim UI input
-		vim.ui.input = snacks.input
 
 		local original_select = vim.ui.select
 		vim.ui.select = function(items, select_opts, on_choice)

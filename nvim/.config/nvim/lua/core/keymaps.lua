@@ -1,5 +1,3 @@
-vim.keymap.set("n", "<leader>e", ":lua Snacks.explorer()<CR>", { desc = "Toggle file tree" })
-
 -- Helper function for global keymap definitions with descriptions
 local function map(mode, key, cmd, options, description)
 	local opts = vim.tbl_deep_extend("force", { noremap = true, silent = true, desc = description }, options or {})
@@ -43,9 +41,9 @@ function _G.set_markdown_keymaps()
 	local ok, autolist = pcall(require, "plugins.tools.autolist.util")
 
 	-- Configure markdown-appropriate tab settings
-	vim.opt.tabstop = 2
-	vim.opt.shiftwidth = 2
-	vim.opt.softtabstop = 2
+	vim.opt_local.tabstop = 2
+	vim.opt_local.shiftwidth = 2
+	vim.opt_local.softtabstop = 2
 
 	-- Configure keybindings with autolist integration if available
 	if ok and autolist and autolist.operations then
@@ -98,8 +96,8 @@ function _G.set_markdown_keymaps()
 
 		vim.keymap.set("n", "o", "o<cmd>AutolistNewBullet<cr>", { buffer = true, desc = "New bullet below" })
 		vim.keymap.set("n", "O", "O<cmd>AutolistNewBulletBefore<cr>", { buffer = true, desc = "New bullet above" })
-		vim.keymap.set("n", ">", "><cmd>AutolistRecalculate<cr>", { buffer = true, desc = "Indent bullet" })
-		vim.keymap.set("n", "<", "<<cmd>AutolistRecalculate<cr>", { buffer = true, desc = "Unindent bullet" })
+		vim.keymap.set("n", ">", ">><cmd>AutolistRecalculate<cr>", { buffer = true, desc = "Indent bullet" })
+		vim.keymap.set("n", "<", "<<<cmd>AutolistRecalculate<cr>", { buffer = true, desc = "Unindent bullet" })
 
 		-- List recalculation is handled by <leader>rr in which-key
 
@@ -123,15 +121,15 @@ end
 map("n", "<C-z>", "<nop>", {}, "Disable suspend")
 
 -- Terminal window management
-map("n", "<C-t>", "<cmd>ToggleTerm<CR>", { remap = true }, "Toggle terminal")
-map("t", "<C-t>", "<cmd>ToggleTerm<CR>", { remap = true }, "Toggle terminal")
+map({ "n", "t" }, "<C-t>", function()
+	Snacks.terminal()
+end, {}, "Toggle terminal")
 
 ------------------------
 -- TEXT EDITING KEYS --
 ------------------------
 
 -- Improved default text manipulation behaviors
-map("n", "Y", "y$", {}, "Yank to end of line")
 map("n", "E", "ge", {}, "Go to end of previous word")
 map("v", "Y", "y$", {}, "Yank to end of line")
 
@@ -151,114 +149,24 @@ map("n", "<A-Right>", ":vertical resize +2<CR>", {}, "Increase width")
 map("n", "<A-h>", ":vertical resize -2<CR>", {}, "Decrease width")
 map("n", "<A-l>", ":vertical resize +2<CR>", {}, "Increase width")
 
--- Smart buffer navigation with fallback chain
-local buffer_utils_loaded = false
+-- Buffer navigation (sorted by modification time)
+local buffer_utils = require("util.buffer")
+map("n", "<TAB>", function()
+	buffer_utils.goto_buffer(1, 1)
+end, {}, "Next buffer")
+map("n", "<S-TAB>", function()
+	buffer_utils.goto_buffer(1, -1)
+end, {}, "Previous buffer")
 
--- Attempt to load advanced buffer utilities
-local ok, buffer_utils = pcall(require, "util.buffer")
-if ok and buffer_utils and buffer_utils.goto_buffer then
-	buffer_utils_loaded = true
-
-	-- Use intelligent buffer switching (sorted by modification time)
-	map("n", "<TAB>", function()
-		buffer_utils.goto_buffer(1, 1)
-	end, {}, "Next buffer")
-	map("n", "<S-TAB>", function()
-		buffer_utils.goto_buffer(1, -1)
-	end, {}, "Previous buffer")
-
-	-- Restore <C-i> for jump-forward navigation (requires Kitty keyboard protocol)
-	-- Note: <C-i> and <Tab> send identical keycodes in traditional terminals.
-	-- Modern keyboard protocols (Kitty, CSI u) can distinguish them.
-	-- This mapping ensures <C-i> jumps forward in jump list when protocol is enabled.
-	map("n", "<C-i>", "<C-i>", { noremap = true }, "Jump forward in jump list")
-end
-
--- Fallback chain if advanced utils are unavailable
-if not buffer_utils_loaded then
-	-- Try global function if available
-	if _G.GotoBuffer then
-		map("n", "<TAB>", function()
-			_G.GotoBuffer(1, 1)
-		end, {}, "Next buffer")
-		map("n", "<S-TAB>", function()
-			_G.GotoBuffer(1, -1)
-		end, {}, "Previous buffer")
-		map("n", "<C-i>", "<C-i>", { noremap = true }, "Jump forward in jump list")
-	else
-		-- Safe buffer navigation that excludes terminal and unlisted buffers
-		local function safe_buffer_next()
-			local buffers = vim.fn.getbufinfo({ buflisted = 1 })
-			local normal_buffers = {}
-
-			for _, buf in ipairs(buffers) do
-				-- Only include normal buffers (not terminals)
-				if
-					vim.api.nvim_buf_is_valid(buf.bufnr)
-					and vim.api.nvim_get_option_value("buftype", { buf = buf.bufnr }) == ""
-				then
-					table.insert(normal_buffers, buf)
-				end
-			end
-
-			if #normal_buffers > 1 then
-				local current = vim.fn.bufnr("%")
-				local current_index = 1
-				for i, buf in ipairs(normal_buffers) do
-					if buf.bufnr == current then
-						current_index = i
-						break
-					end
-				end
-
-				local next_index = current_index >= #normal_buffers and 1 or current_index + 1
-				vim.cmd("buffer " .. normal_buffers[next_index].bufnr)
-			end
-		end
-
-		local function safe_buffer_prev()
-			local buffers = vim.fn.getbufinfo({ buflisted = 1 })
-			local normal_buffers = {}
-
-			for _, buf in ipairs(buffers) do
-				-- Only include normal buffers (not terminals)
-				-- if vim.api.nvim_buf_is_valid(buf.bufnr) and vim.api.nvim_buf_get_option(buf.bufnr, "buftype") == "" then
-				if
-					vim.api.nvim_buf_is_valid(buf.bufnr)
-					and vim.api.nvim_get_option_value("buftype", { buf = buf.bufnr }) == ""
-				then
-					table.insert(normal_buffers, buf)
-				end
-			end
-
-			if #normal_buffers > 1 then
-				local current = vim.fn.bufnr("%")
-				local current_index = 1
-				for i, buf in ipairs(normal_buffers) do
-					if buf.bufnr == current then
-						current_index = i
-						break
-					end
-				end
-
-				local prev_index = current_index <= 1 and #normal_buffers or current_index - 1
-				vim.cmd("buffer " .. normal_buffers[prev_index].bufnr)
-			end
-		end
-
-		map("n", "<TAB>", safe_buffer_next, {}, "Next buffer")
-		map("n", "<S-TAB>", safe_buffer_prev, {}, "Previous buffer")
-		map("n", "<C-i>", "<C-i>", { noremap = true }, "Jump forward in jump list")
-	end
-end
+-- <C-i> and <Tab> send the same key in most terminals. With the Kitty keyboard
+-- protocol they differ, so keep <C-i> as jump-forward there.
+map("n", "<C-i>", "<C-i>", {}, "Jump forward in jump list")
 
 -- Line and selection movement with Alt+jk
 map("n", "<A-j>", "<Esc>:m .+1<CR>==", {}, "Move line down")
 map("n", "<A-k>", "<Esc>:m .-2<CR>==", {}, "Move line up")
 map("x", "<A-j>", ":move '>+1<CR>gv-gv", {}, "Move selection down")
 map("x", "<A-k>", ":move '<-2<CR>gv-gv", {}, "Move selection up")
-map("v", "<A-j>", ":m'>+<CR>gv", {}, "Move selection down")
-map("v", "<A-k>", ":m-2<CR>gv", {}, "Move selection up")
 
 -- Enhanced scrolling that keeps cursor centered
 map("n", "<c-u>", "<c-u>zz", {}, "Scroll up with centering")

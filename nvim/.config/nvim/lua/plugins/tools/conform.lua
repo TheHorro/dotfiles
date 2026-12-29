@@ -30,20 +30,21 @@ return {
 			markdown = { "prettierd", "prettier", stop_after_first = true },
 			graphql = { "prettierd", "prettier", stop_after_first = true },
 			-- Qt / Quickshell
-			qml = { "/usr/lib/qt6/bin/qmlformat" },
+			qml = { "qmlformat" },
 
 			-- Systems / scripting
 			lua = { "stylua" },
-			python = { "isort", "black" },
+			python = { "ruff_organize_imports", "ruff_format" },
 			sh = { "shfmt" },
 			bash = { "shfmt" },
 			zsh = { "shfmt" },
 			rust = { "rustfmt" },
 			go = { "gofumpt", "goimports" },
 			c = { "clang_format" },
+			tex = { "latexindent" },
 			cpp = { "clang_format" },
 
-			-- Catch-all: attempt LSP formatting for unknown filetypes
+			-- Catch-all: trim whitespace for filetypes without a formatter
 			["_"] = { "trim_whitespace" },
 		},
 
@@ -58,7 +59,7 @@ return {
 
 			-- For hyprlang (and any ft with no formatter), fall back to LSP
 			return {
-				timeout_ms = 2000,
+				timeout_ms = vim.bo[bufnr].filetype == "tex" and 5000 or 2000, -- latexindent is slow
 				lsp_format = "fallback",
 			}
 		end,
@@ -68,11 +69,8 @@ return {
 			shfmt = {
 				prepend_args = { "-i", "2", "-ci" }, -- 2-space indent, case-indent
 			},
-			black = {
-				prepend_args = { "--line-length", "100" },
-			},
-			isort = {
-				prepend_args = { "--profile", "black" },
+			ruff_format = {
+				append_args = { "--line-length", "100" },
 			},
 			qmlformat = {
 				command = "/usr/lib/qt6/bin/qmlformat",
@@ -80,27 +78,6 @@ return {
 				stdin = false,
 			},
 
-			hypr_indent = {
-				format = function(_, _, lines, callback)
-					local result = {}
-					local indent = 0
-					for _, line in ipairs(lines) do
-						local stripped = line:match("^%s*(.-)%s*$") -- trim whitespace
-						if stripped:match("^}") then
-							indent = math.max(0, indent - 1)
-						end
-						if stripped ~= "" then
-							table.insert(result, string.rep("  ", indent) .. stripped)
-						else
-							table.insert(result, "")
-						end
-						if stripped:match("{%s*$") then
-							indent = indent + 1
-						end
-					end
-					callback(nil, result)
-				end,
-			},
 		},
 	},
 

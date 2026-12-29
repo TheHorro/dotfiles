@@ -15,37 +15,7 @@ vim.g.loaded_netrwSettings = 1 -- Disable netrw settings
 vim.g.loaded_netrwFileHandlers = 1 -- Disable netrw file handlers
 vim.g.loaded_spellfile_plugin = 1 -- Disable spellfile plugin
 
--- Ensure the built-in comment operator works for all filetypes
--- (Normally this is automatic — this is just for clarity)
-vim.g.skip_ts_context_commentstring_module = true
-
--- Optional: automatically adjust commentstring when filetype changes
--- Most filetypes already set this, but you can override or add new ones here.
-vim.api.nvim_create_autocmd("FileType", {
-	pattern = "*",
-	callback = function()
-		local ft = vim.bo.filetype
-
-		-- Example overrides (customize these as needed)
-		local map = {
-			lua = "-- %s",
-			python = "# %s",
-			c = "// %s",
-			cpp = "// %s",
-			html = "<!-- %s -->",
-			css = "/* %s */",
-			sh = "# %s",
-			bash = "# %s",
-			zsh = "# %s",
-			vim = '" %s',
-		}
-
-		if map[ft] then
-			vim.bo.commentstring = map[ft]
-		end
-	end,
-})
-
+-- (commentstring defaults come from Neovim's ftplugins)
 -- Clipboard setup (use system clipboard as default)
 vim.opt.clipboard:append("unnamedplus")
 vim.opt.isfname:append("@-@")
@@ -100,20 +70,20 @@ local options = {
 	spell = false, -- Enable spell check
 	-- download spl & sug files from here:
 	-- https://ftp.uk.vim.org/pub/vim/runtime/spell/
-	spelllang = { "en_us", "de_de" }, -- Use US English & German dictionary
+	spelllang = { "en_us", "de" }, -- Use US English & German dictionary
 	mousescroll = "ver:2,hor:4", -- Scroll speed for mouse
 	virtualedit = "block", -- Virtual block cursor mode
 	autoread = true, -- Auto-reload files when changed externally
 	foldenable = true, -- Enable folding by default
-	foldmethod = "syntax", -- Folding method (manual)
-	foldlevel = 0,
+	foldmethod = "syntax", -- Folding method (treesitter buffers switch to expr)
+	foldlevel = 99, -- Open all folds by default
 	-- Performance optimizations
 	lazyredraw = true, -- Reduce redraw frequency
 	synmaxcol = 500, -- Limit syntax highlighting for better performance
 	redrawtime = 1500, -- Limit redraw time for better performance
 	history = 500, -- Limit history size
 	jumpoptions = "stack", -- Optimize jump list
-	shada = "!,'100,<50,s10,h", -- Optimize shada (session) storage foldlevel = 99,       -- Open all folds by default
+	shada = "!,'100,<50,s10,h", -- Optimize shada (session) storage
 	exrc = true, -- allow local
 	secure = true,
 }
@@ -125,19 +95,12 @@ end
 
 require("vim._core.ui2").enable({
 	enable = true,
-	messageopt = {
+	msg = {
 		targets = "msg", -- 'cmd' = show in cmdline, 'msg' = separate floating window
-		height = 0.5,
 		timeout = 4000, -- ms a message stays visible
-		cmd = {
-			height = 0.5, -- max expanded height
-		},
-		dialog = {
-			height = 0.5,
-		},
-		pager = {
-			height = 0.5,
-		},
+		msg = { height = 0.5 },
+		dialog = { height = 0.5 },
+		pager = { height = 0.5 },
 	},
 })
 
@@ -153,42 +116,6 @@ vim.api.nvim_create_autocmd({ "FileType" }, {
 	end,
 })
 
--- Persistent folding state (using util)
-local ok, utils = pcall(require, "util")
-if not ok then
-	vim.notify("Failed to load util module", vim.log.levels.WARN)
-end
-
--- Load folding state when entering any buffer
-vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter" }, {
-	pattern = { "*" },
-	callback = function()
-		-- Use custom fold utility or fall back to global function
-		local fold_ok, fold_utils = pcall(require, "util.fold")
-		if fold_ok and fold_utils and fold_utils.load_folding_state then
-			fold_utils.load_folding_state()
-		elseif _G.LoadFoldingState then
-			_G.LoadFoldingState()
-		end
-	end,
-})
-
--- URL handling
-vim.api.nvim_create_autocmd("VimEnter", {
-	callback = function()
-		vim.defer_fn(function()
-			-- Use custom URL utility or fall back to global function
-			local url_ok, url_utils = pcall(require, "util.url")
-			if url_ok and url_utils and url_utils.setup_url_mappings then
-				url_utils.setup_url_mappings()
-			elseif _G.SetupUrlMappings then
-				_G.SetupUrlMappings()
-			end
-		end, 200)
-	end,
-	once = true,
-})
-
 -- Filetype-specific settings for markdown and tex (line wrapping)
 vim.api.nvim_create_autocmd("FileType", {
 	pattern = { "markdown", "tex" },
@@ -201,6 +128,14 @@ vim.api.nvim_create_autocmd("FileType", {
 		vim.opt_local.synmaxcol = 0 -- 0 means "no limit"
 		-- Fix syntax highlighting on long/wrapped lines
 		vim.cmd("syntax sync minlines=2000")
+	end,
+})
+
+-- Conceal LaTeX commands (\alpha → α); the cursor line always shows the source
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = "tex",
+	callback = function()
+		vim.opt_local.conceallevel = 2
 	end,
 })
 

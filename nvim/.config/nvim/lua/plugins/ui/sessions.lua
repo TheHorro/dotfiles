@@ -35,12 +35,10 @@ return {
         'qf',           -- Quickfix lists
         'help',         -- Help buffers
         'TelescopePrompt', -- Telescope
-        'NvimTree',     -- File explorer
         'fugitive',     -- Git UI
         'gitcommit',    -- Git commit message
         'diff',         -- Diff view
         'undotree',     -- Undo tree
-        'toggleterm',   -- Terminal
         'trouble',      -- Diagnostic lists
         'nofile',       -- Non-file buffers
       },

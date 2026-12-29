@@ -116,7 +116,7 @@ end
 
 -- Check if notification should be shown based on filtering rules
 function M.should_show_notification(category, message, context)
-  local start_time = vim.loop.hrtime()
+  local start_time = vim.uv.hrtime()
 
   local module = context.module or 'general'
   local module_config = M.config.modules[module]
@@ -163,7 +163,7 @@ end
 
 -- Rate limiting implementation
 function M._is_rate_limited(message, context)
-  local now = vim.loop.now()
+  local now = vim.uv.now()
   local key = string.format("%s:%s", context.module or 'general', message:gsub('%d+', 'N'))
 
   local last_time = M.recent_notifications[key]
@@ -185,7 +185,7 @@ end
 
 -- Record processing time for performance monitoring
 function M._record_processing_time(start_time)
-  local duration = (vim.loop.hrtime() - start_time) / 1000000 -- Convert to milliseconds
+  local duration = (vim.uv.hrtime() - start_time) / 1000000 -- Convert to milliseconds
   M.stats.performance.total_processing_time = M.stats.performance.total_processing_time + duration
   M.stats.performance.max_processing_time = math.max(M.stats.performance.max_processing_time, duration)
 
@@ -317,7 +317,7 @@ function M._add_to_batch(message, category, context)
     message = message,
     category = category,
     context = context,
-    timestamp = vim.loop.now()
+    timestamp = vim.uv.now()
   })
 
   -- Start or reset batch timer
@@ -326,7 +326,7 @@ function M._add_to_batch(message, category, context)
     M.batch_timer:close()
   end
 
-  M.batch_timer = vim.loop.new_timer()
+  M.batch_timer = vim.uv.new_timer()
   M.batch_timer:start(M.config.batch_delay_ms, 0, vim.schedule_wrap(function()
     M._process_batch()
     M.batch_timer:close()
@@ -516,302 +516,7 @@ function M.set_profile(profile_name)
   end
 end
 
--- Utility functions
-function M.show_history()
-  local history_lines = {}
-  local recent_count = math.min(50, #M.history)
-
-  for i = #M.history, math.max(1, #M.history - recent_count + 1), -1 do
-    local entry = M.history[i]
-    table.insert(history_lines, string.format(
-      "[%s] %s/%s: %s",
-      os.date("%H:%M:%S", entry.timestamp),
-      entry.module,
-      entry.category,
-      entry.message
-    ))
-  end
-
-  if #history_lines == 0 then
-    table.insert(history_lines, "No notifications in history")
-  end
-
-  -- Create popup window
-  local bufnr = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, history_lines)
-  vim.bo[bufnr].filetype = 'text'
-  vim.bo[bufnr].readonly = true
-
-  local width = math.min(100, vim.o.columns - 10)
-  local height = math.min(30, vim.o.lines - 10)
-
-  local win_opts = {
-    relative = 'editor',
-    width = width,
-    height = height,
-    col = math.floor((vim.o.columns - width) / 2),
-    row = math.floor((vim.o.lines - height) / 2),
-    style = 'minimal',
-    border = 'rounded',
-    title = ' Notification History ',
-    title_pos = 'center'
-  }
-
-  local winid = vim.api.nvim_open_win(bufnr, true, win_opts)
-
-  -- Set up keymaps for the popup
-  local opts = { buffer = bufnr, silent = true }
-  vim.keymap.set('n', 'q', function()
-    vim.api.nvim_win_close(winid, true)
-  end, opts)
-  vim.keymap.set('n', '<Esc>', function()
-    vim.api.nvim_win_close(winid, true)
-  end, opts)
-end
-
-function M.show_stats()
-  local stats_lines = {}
-
-  -- Overall statistics
-  table.insert(stats_lines, "=== Notification Statistics ===")
-  table.insert(stats_lines, "")
-  table.insert(stats_lines, string.format("Total notifications: %d", M.stats.total_notifications))
-  table.insert(stats_lines, string.format("Filtered notifications: %d", M.stats.filtered_notifications))
-  table.insert(stats_lines, string.format("Batched notifications: %d", M.stats.batched_notifications))
-
-  if M.stats.total_notifications > 0 then
-    local filter_rate = (M.stats.filtered_notifications / M.stats.total_notifications) * 100
-    table.insert(stats_lines, string.format("Filter effectiveness: %.1f%%", filter_rate))
-  end
-
-  -- Performance statistics
-  table.insert(stats_lines, "")
-  table.insert(stats_lines, "=== Performance ===")
-  table.insert(stats_lines, string.format("Avg processing time: %.2fms", M.stats.performance.avg_processing_time))
-  table.insert(stats_lines, string.format("Max processing time: %.2fms", M.stats.performance.max_processing_time))
-
-  -- Category breakdown
-  table.insert(stats_lines, "")
-  table.insert(stats_lines, "=== By Category ===")
-  for category, count in pairs(M.stats.by_category) do
-    table.insert(stats_lines, string.format("%s: %d", category, count))
-  end
-
-  -- Module breakdown
-  table.insert(stats_lines, "")
-  table.insert(stats_lines, "=== By Module ===")
-  for module, stats in pairs(M.stats.by_module) do
-    if stats.total > 0 then
-      local filter_rate = stats.filtered > 0 and (stats.filtered / stats.total) * 100 or 0
-      table.insert(stats_lines, string.format("%s: %d total, %d filtered (%.1f%%)",
-      module, stats.total, stats.filtered, filter_rate))
-    end
-  end
-
-  -- Create popup window
-  local bufnr = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, stats_lines)
-  vim.bo[bufnr].filetype = 'text'
-  vim.bo[bufnr].readonly = true
-
-  local width = 60
-  local height = math.min(25, #stats_lines + 2)
-
-  local win_opts = {
-    relative = 'editor',
-    width = width,
-    height = height,
-    col = math.floor((vim.o.columns - width) / 2),
-    row = math.floor((vim.o.lines - height) / 2),
-    style = 'minimal',
-    border = 'rounded',
-    title = ' Notification Statistics ',
-    title_pos = 'center'
-  }
-
-  local winid = vim.api.nvim_open_win(bufnr, true, win_opts)
-
-  -- Set up keymaps for the popup
-  local opts = { buffer = bufnr, silent = true }
-  vim.keymap.set('n', 'q', function()
-    vim.api.nvim_win_close(winid, true)
-  end, opts)
-  vim.keymap.set('n', '<Esc>', function()
-    vim.api.nvim_win_close(winid, true)
-  end, opts)
-end
-
-function M.show_config()
-  local config_lines = {}
-
-  table.insert(config_lines, "=== Notification Configuration ===")
-  table.insert(config_lines, "")
-  table.insert(config_lines, string.format("Enabled: %s", M.config.enabled and "true" or "false"))
-  table.insert(config_lines, string.format("Global debug mode: %s", M.config.debug_mode and "true" or "false"))
-  table.insert(config_lines, string.format("Rate limit: %dms", M.config.rate_limit_ms))
-  table.insert(config_lines, string.format("Batch delay: %dms", M.config.batch_delay_ms))
-  table.insert(config_lines, string.format("Max history: %d", M.config.max_history))
-
-  table.insert(config_lines, "")
-  table.insert(config_lines, "=== Module Settings ===")
-  for module, settings in pairs(M.config.modules) do
-    table.insert(config_lines, string.format("%s:", module))
-    table.insert(config_lines, string.format("  enabled: %s", settings.enabled and "true" or "false"))
-    table.insert(config_lines, string.format("  debug_mode: %s", settings.debug_mode and "true" or "false"))
-  end
-
-  -- Create popup window
-  local bufnr = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, config_lines)
-  vim.bo[bufnr].filetype = 'yaml'
-  vim.bo[bufnr].readonly = true
-
-  local width = 50
-  local height = math.min(20, #config_lines + 2)
-
-  local win_opts = {
-    relative = 'editor',
-    width = width,
-    height = height,
-    col = math.floor((vim.o.columns - width) / 2),
-    row = math.floor((vim.o.lines - height) / 2),
-    style = 'minimal',
-    border = 'rounded',
-    title = ' Notification Configuration ',
-    title_pos = 'center'
-  }
-
-  local winid = vim.api.nvim_open_win(bufnr, true, win_opts)
-
-  -- Set up keymaps for the popup
-  local opts = { buffer = bufnr, silent = true }
-  vim.keymap.set('n', 'q', function()
-    vim.api.nvim_win_close(winid, true)
-  end, opts)
-  vim.keymap.set('n', '<Esc>', function()
-    vim.api.nvim_win_close(winid, true)
-  end, opts)
-end
-
-function M.clear_history()
-  M.history = {}
-  M.notify_force('Notification history cleared', vim.log.levels.INFO)
-end
-
-function M.show_help()
-  local help_lines = {
-    "=== Unified Notification System Help ===",
-    "",
-    "Commands:",
-    "  :Notifications history    - Show recent notifications",
-    "  :Notifications stats      - Show statistics and performance",
-    "  :Notifications config     - Show current configuration",
-    "  :Notifications clear      - Clear notification history",
-    "  :NotifyDebug [module]     - Toggle debug mode",
-    "",
-    "Available modules: lsp, editor, startup",
-    "",
-    "Profiles:",
-    "  :lua require('util.notifications').set_profile('minimal')",
-    "  :lua require('util.notifications').set_profile('verbose')",
-    "  :lua require('util.notifications').set_profile('debug')",
-    "",
-    "Categories:",
-    "  ERROR      - Always shown (connection failures, errors)",
-    "  WARNING    - Always shown (deprecated configs, warnings)",
-    "  USER_ACTION - Always shown (send email, save file, etc.)",
-    "  STATUS     - Debug only (page loads, cache updates)",
-    "  BACKGROUND - Debug only (auto-sync, cleanup, init)",
-    "",
-    "See docs/NOTIFICATIONS.md for complete documentation"
-  }
-
-  -- Create popup window
-  local bufnr = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, help_lines)
-  vim.bo[bufnr].filetype = 'text'
-  vim.bo[bufnr].readonly = true
-
-  local width = 70
-  local height = math.min(25, #help_lines + 2)
-
-  local win_opts = {
-    relative = 'editor',
-    width = width,
-    height = height,
-    col = math.floor((vim.o.columns - width) / 2),
-    row = math.floor((vim.o.lines - height) / 2),
-    style = 'minimal',
-    border = 'rounded',
-    title = ' Notification System Help ',
-    title_pos = 'center'
-  }
-
-  local winid = vim.api.nvim_open_win(bufnr, true, win_opts)
-
-  -- Set up keymaps for the popup
-  local opts = { buffer = bufnr, silent = true }
-  vim.keymap.set('n', 'q', function()
-    vim.api.nvim_win_close(winid, true)
-  end, opts)
-  vim.keymap.set('n', '<Esc>', function()
-    vim.api.nvim_win_close(winid, true)
-  end, opts)
-end
-
--- Create notification management commands
-function M._setup_commands()
-  -- Main notification management command
-  vim.api.nvim_create_user_command('Notifications', function(opts)
-    if opts.args == 'history' then
-      M.show_history()
-    elseif opts.args == 'stats' then
-      M.show_stats()
-    elseif opts.args == 'config' then
-      M.show_config()
-    elseif opts.args == 'clear' then
-      M.clear_history()
-    else
-      M.show_help()
-    end
-  end, {
-  nargs = '?',
-  complete = function()
-    return { 'history', 'stats', 'config', 'clear', 'help' }
-  end,
-  desc = 'Manage unified notification system'
-})
-
--- Module-specific debug toggles
-vim.api.nvim_create_user_command('NotifyDebug', function(opts)
-  local module = opts.args
-
-  if module == '' then
-    M.toggle_debug_mode()
-  else
-    M.toggle_module_debug(module)
-  end
-end, {
-nargs = '?',
-complete = function()
-  return vim.tbl_keys(M.config.modules)
-end,
-desc = 'Toggle debug mode for notification modules'
-  })
-end
-
--- Initialize the notification system
-function M.init()
-  M._setup_commands()
-
-  -- Initialize with default config if not already set up
-  if not M._initialized then
-    M.setup()
-    -- Load persisted debug state
-    M.config.debug_mode = load_debug_state()
-    M._initialized = true
-  end
-end
-
+-- Restore the debug mode saved by toggle_debug_mode()
+M.config.debug_mode = load_debug_state()
 
 return M

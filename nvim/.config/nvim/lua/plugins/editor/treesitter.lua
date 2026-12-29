@@ -43,11 +43,12 @@ return {
           ts.install(parsers)
         end,
       })
-      ts.highlight = true
 
       local ft_patterns = {}
+      -- LaTeX keeps vimtex's syntax highlighting (conceal, math zones, package support);
+      -- the latex parser stays installed for markdown and snacks.image
       for _, parser in ipairs(parsers) do
-        for _, ft in ipairs(vim.treesitter.language.get_filetypes(parser)) do
+        for _, ft in ipairs(parser == "latex" and {} or vim.treesitter.language.get_filetypes(parser)) do
           table.insert(ft_patterns, ft)
         end
       end

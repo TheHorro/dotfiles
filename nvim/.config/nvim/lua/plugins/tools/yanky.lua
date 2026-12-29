@@ -1,6 +1,5 @@
 return {
   "gbprod/yanky.nvim",
-  dependencies = { "nvim-telescope/telescope.nvim" },
 
   config = function()
     local yanky_ok, yanky = pcall(require, "yanky")
@@ -17,9 +16,8 @@ return {
       -- Configure ring history
       ring = {
         -- History settings with performance optimizations
-        history_length = 50,                               -- Reduced from 100 to lower memory usage
+        history_length = 30, -- oldest entries are dropped automatically
         storage = "memory",                                -- Use memory for faster access
-        storage_path = vim.fn.stdpath("data") .. "/yanky", -- Path for persistent storage
 
         -- Sync with system clipboard
         sync_with_numbered_registers = true,
@@ -31,16 +29,12 @@ return {
         ignore_registers = { "_" }, -- Ignore the black hole register
       },
 
-      -- Enhanced picker setup with custom function to replace the Telescope picker
+      -- Picker setup (used by Snacks.picker.yanky)
       picker = {
         select = {
           action = function(entry)
             require("yanky.picker").actions.put("p", false)(entry)
           end,
-        },
-        -- Basic telescope config that will be enhanced via the override below
-        telescope = {
-          use_default_mappings = true,
         },
       },
 
@@ -63,27 +57,6 @@ return {
 
       -- Clean up duplicates in the yank history to save memory
       deduplicate = true,
-    })
-
-    -- Add autocommands to clean up yank history periodically
-    vim.api.nvim_create_autocmd("BufWritePre", {
-      callback = function()
-        -- Clean up yanky history when writing files to prevent memory growth
-        if #require("yanky.history").all() > 30 then
-          -- Only keep recent entries
-          local entries = require("yanky.history").all()
-          for i = 31, #entries do
-            require("yanky.history").delete(i)
-          end
-        end
-      end,
-    })
-
-    -- Clean up on exit
-    vim.api.nvim_create_autocmd("VimLeavePre", {
-      callback = function()
-        pcall(require("yanky").clear_history)
-      end,
     })
 
     -- Optimize treesitter integration - only use when treesitter is already loaded

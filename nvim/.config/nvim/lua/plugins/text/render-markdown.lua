@@ -1,6 +1,5 @@
 return {
 	"MeanderingProgrammer/render-markdown.nvim",
-	event = "BufRead",
 	ft = { "markdown" },
 	opts = {
 		file_types = { "markdown" },

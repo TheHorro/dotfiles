@@ -1,7 +1,7 @@
 return {
   {
     "L3MON4D3/LuaSnip",
-    version = "v2.3.0",  -- Pin to stable version that works with blink.cmp
+    version = "v2.*",
     lazy = true,
     event = "InsertEnter",
     dependencies = {
@@ -10,17 +10,14 @@ return {
         config = function() end, -- Empty config to prevent auto-loading
       },
     },
-    build = "make install_jsregexp", -- Important for NixOS
+    build = "make install_jsregexp",
     config = function()
-      -- Set all disabling flags before requiring luasnip
-      vim.g.luasnip_no_community_snippets = true
-      vim.g.luasnip_no_jsregexp = true
-      vim.g.luasnip_no_vscode_loader = true
-
       -- Initialize LuaSnip with minimal configuration
       local ls = require("luasnip")
       ls.setup({
         history = true,
+        region_check_events = "CursorMoved,CursorMovedI",
+        delete_check_events = "TextChanged,TextChangedI",
         update_events = "TextChanged,TextChangedI",
         enable_autosnippets = true,
         -- Store visual selection for use in snippets
@@ -35,17 +32,9 @@ return {
         },
       })
 
-      -- Load snippets immediately
-      local ok, loader = pcall(require, "luasnip.loaders.from_snipmate")
-      if ok and loader then
-        loader.load({ paths = { vim.fn.stdpath("config") .. "/snippets" } })
-      end
       
-      -- Setup region check events for better snippet interaction
-      ls.config.set_config({
-        region_check_events = "CursorMoved,CursorMovedI",
-        delete_check_events = "TextChanged,TextChangedI",
-      })
+
+      require("luasnip.loaders.from_lua").lazy_load({ paths = { vim.fn.stdpath("config") .. "/luasnippets" } })
 
       -- Let blink.cmp handle Tab navigation primarily
       -- Only set up select mode mapping for when snippet placeholders are selected
@@ -97,15 +86,8 @@ return {
     dependencies = { "L3MON4D3/LuaSnip", "lervag/vimtex" },
     config = function()
       require('luasnip-latex-snippets').setup({
-        use_treesitter = true, -- Use Treesitter for math detection (alternative to VimTeX)
+        use_treesitter = false, -- use vimtex to detect math zones
         allow_on_markdown = true, -- If you want LaTeX snippets in .md files too
-      })
-
-      -- IMPORTANT: You MUST enable autosnippets in LuaSnip's own config
-      require("luasnip").config.setup({ 
-        enable_autosnippets = true,
-        -- Optional: keeps your cursor in the snippet if you jump out and back in
-        history = true,
       })
     end,
   },

@@ -1,4 +1,3 @@
--- Import notification module for TTS toggle functionality
 local notify = require("util.notifications")
 
 return {
@@ -46,7 +45,6 @@ return {
 		sort = { "local", "order", "group", "alphanum", "mod" },
 		disable = {
 			bt = { "help", "quickfix", "terminal", "prompt" },
-			ft = { "neo-tree" },
 		},
 		triggers = {
 			{ "<leader>", mode = { "n", "v" } },
@@ -60,71 +58,12 @@ return {
 		-- HELPER FUNCTIONS FOR FILETYPE DETECTION
 		-- ============================================================================
 
-		-- Toggle TTS_ENABLED in the project-specific config file
-		-- @param config_path string Path to the tts-config.sh file
-		-- @return success boolean True if toggle succeeded
-		-- @return message string Success message ("TTS enabled" or "TTS disabled")
-		-- @return error string Error message if success is false
-		local function toggle_tts_config(config_path)
-			-- Validate file exists (redundant check, but safe)
-			if vim.fn.filereadable(config_path) ~= 1 then
-				return false, nil, "Config file not readable: " .. config_path
-			end
-
-			-- Read file with error handling
-			local ok, lines = pcall(vim.fn.readfile, config_path)
-			if not ok then
-				return false, nil, "Failed to read config: " .. tostring(lines)
-			end
-
-			-- Find and toggle TTS_ENABLED
-			local modified = false
-			local message
-			for i, line in ipairs(lines) do
-				if line:match("^TTS_ENABLED=") then
-					if line:match("=true$") then
-						lines[i] = "TTS_ENABLED=false"
-						message = "TTS disabled"
-					else
-						lines[i] = "TTS_ENABLED=true"
-						message = "TTS enabled"
-					end
-					modified = true
-					break
-				end
-			end
-
-			if not modified then
-				return false, nil, "TTS_ENABLED not found in config file"
-			end
-
-			-- Write file with error handling
-			local write_ok, write_err = pcall(vim.fn.writefile, lines, config_path)
-			if not write_ok then
-				return false, nil, "Failed to write config: " .. tostring(write_err)
-			end
-
-			return true, message, nil
-		end
-
 		local function is_latex()
 			return vim.tbl_contains({ "tex", "latex", "bib", "cls", "sty" }, vim.bo.filetype)
 		end
 
-		local function is_python()
-			return vim.bo.filetype == "python"
-		end
-
 		local function is_markdown()
 			return vim.tbl_contains({ "markdown", "md" }, vim.bo.filetype)
-		end
-
-		local function is_jupyter_or_python()
-			return vim.bo.filetype == "ipynb" or vim.bo.filetype == "python"
-		end
-
-		local function is_pandoc_compatible()
-			return vim.tbl_contains({ "markdown", "md", "tex", "latex", "org", "rst", "html", "docx" }, vim.bo.filetype)
 		end
 
 		-- ============================================================================
@@ -132,6 +71,14 @@ return {
 		-- ============================================================================
 
 		wk.add({
+			{
+				"<leader>?",
+				function()
+					wk.show({ keys = "", mode = "n" })
+				end,
+				desc = "all keymaps",
+				icon = "󰌌",
+			},
 			{ "<leader>c", "<cmd>vert sb<CR>", desc = "create split", icon = "󰯌" },
 			{ "<leader>d", "<cmd>update! | lua Snacks.bufdelete()<CR>", desc = "delete buffer", icon = "󰩺" },
 			{
@@ -176,11 +123,13 @@ return {
 				desc = "buffers",
 				icon = "󰓩",
 			},
-			-- Citations (Note: Bibtex is a niche Telescope extension, you may need to keep Telescope for just this or use a custom Snacks source)
+			-- Citations (Snacks picker in util/bibtex.lua)
 			{
 				"<leader>fc",
-				"<cmd>Telescope bibtex format_string=\\citet{%s}<CR>",
-				desc = "citations (telescope)",
+				function()
+					require("util.bibtex").pick()
+				end,
+				desc = "citations",
 				icon = "󰈙",
 			},
 			{
@@ -353,7 +302,6 @@ return {
 				desc = "keymaps",
 				icon = "󰌌",
 			},
-			{ "<leader>hl", "<cmd>LspInfo<CR>", desc = "lsp info", icon = "󰅴" },
 			{ "<leader>hL", "<cmd>Lazy<CR>", desc = "lazy plugin manager", icon = "󰒲" },
 			{
 				"<leader>hm",
@@ -364,8 +312,6 @@ return {
 				icon = "󰈙",
 			},
 			{ "<leader>hM", "<cmd>Mason<CR>", desc = "mason lsp installer", icon = "󰏖" },
-			-- { "<leader>ho", "<cmd>Telescope vim_options<CR>", desc = "vim options", icon = "󰒕" },
-			-- { "<leader>hr", "<cmd>Telescope reloader<CR>", desc = "reload modules", icon = "󰜉" },
 		})
 
 		-- ============================================================================
@@ -418,8 +364,12 @@ return {
 				desc = "lint file",
 				icon = "󰁨",
 			},
-			{ "<leader>in", "<cmd>lua vim.diagnostic.goto_next()<CR>", desc = "next diagnostic", icon = "󰮰" },
-			{ "<leader>ip", "<cmd>lua vim.diagnostic.goto_prev()<CR>", desc = "previous diagnostic", icon = "󰮲" },
+			{ "<leader>in", function()
+				vim.diagnostic.jump({ count = 1, float = true })
+			end, desc = "next diagnostic", icon = "󰮰" },
+			{ "<leader>ip", function()
+				vim.diagnostic.jump({ count = -1, float = true })
+			end, desc = "previous diagnostic", icon = "󰮲" },
 			{
 				"<leader>ir",
 				function()
@@ -451,7 +401,6 @@ return {
 				desc = "toggle lsp",
 				icon = "󰔡",
 			},
-			{ "<leader>iy", "<cmd>lua CopyDiagnosticsToClipboard()<CR>", desc = "copy diagnostics", icon = "󰆏" },
 		})
 
 		-- ============================================================================
@@ -463,7 +412,6 @@ return {
 			{ "<leader>l", group = "latex", icon = "󰙩", cond = is_latex },
 
 			-- LaTeX-specific mappings
-			{ "<leader>la", "<cmd>lua PdfAnnots()<CR>", desc = "annotate", icon = "󰏪", cond = is_latex },
 			{
 				"<leader>lb",
 				"<cmd>terminal bibexport -o %:p:r.bib %:p:r.aux<CR>",
@@ -475,16 +423,11 @@ return {
 			{ "<leader>le", "<cmd>VimtexErrors<CR>", desc = "errors", icon = "󰅚", cond = is_latex },
 			{
 				"<leader>lf",
-				"<cmd>terminal latexindent -w %:p:r.tex<CR>",
+				function()
+					require("conform").format({ async = true })
+				end,
 				desc = "format",
 				icon = "󰉣",
-				cond = is_latex,
-			},
-			{
-				"<leader>lg",
-				"<cmd>e ~/.config/nvim/templates/Glossary.tex<CR>",
-				desc = "glossary",
-				icon = "󰈚",
 				cond = is_latex,
 			},
 			{ "<leader>li", "<cmd>VimtexTocOpen<CR>", desc = "index", icon = "󰋽", cond = is_latex },
@@ -496,65 +439,11 @@ return {
 		})
 
 		-- ============================================================================
-		-- <leader>p - PANDOC GROUP
-		-- ============================================================================
-
-		wk.add({
-			-- Group header (static name, conditional visibility)
-			{ "<leader>p", group = "pandoc", icon = "󰈙", cond = is_pandoc_compatible },
-
-			-- Pandoc-specific mappings
-			{
-				"<leader>ph",
-				"<cmd>TermExec cmd='pandoc %:p -o %:p:r.html'<CR>",
-				desc = "html",
-				icon = "󰌝",
-				cond = is_pandoc_compatible,
-			},
-			{
-				"<leader>pl",
-				"<cmd>TermExec cmd='pandoc %:p -o %:p:r.tex'<CR>",
-				desc = "latex",
-				icon = "󰐺",
-				cond = is_pandoc_compatible,
-			},
-			{
-				"<leader>pm",
-				"<cmd>TermExec cmd='pandoc %:p -o %:p:r.md'<CR>",
-				desc = "markdown",
-				icon = "󱀈",
-				cond = is_pandoc_compatible,
-			},
-			{
-				"<leader>pp",
-				"<cmd>TermExec cmd='pandoc %:p -o %:p:r.pdf' open=0<CR>",
-				desc = "pdf",
-				icon = "󰈙",
-				cond = is_pandoc_compatible,
-			},
-			{
-				"<leader>pv",
-				"<cmd>TermExec cmd='sioyek %:p:r.pdf &' open=0<CR>",
-				desc = "view",
-				icon = "󰛓",
-				cond = is_pandoc_compatible,
-			},
-			{
-				"<leader>pw",
-				"<cmd>TermExec cmd='pandoc %:p -o %:p:r.docx'<CR>",
-				desc = "word",
-				icon = "󰈭",
-				cond = is_pandoc_compatible,
-			},
-		})
-
-		-- ============================================================================
 		-- <leader>r - RUN GROUP
 		-- ============================================================================
 
 		wk.add({
 			{ "<leader>r", group = "run", icon = "󰌵" },
-			-- { "<leader>rc", "<cmd>TermExec cmd='rm -rf ~/.cache/nvim' open=0<CR>", desc = "clear plugin cache", icon = "󰃢" },
 			{
 				"<leader>rd",
 				function()
@@ -569,17 +458,6 @@ return {
 				desc = "show linter errors",
 				icon = "󰅚",
 			},
-			-- { "<leader>rf", function() require("conform").format({ async = true, lsp_fallback = true }) end, desc = "format", icon = "󰉣", mode = { "n", "v" } },
-			-- { "<leader>rF", "<cmd>lua ToggleAllFolds()<CR>", desc = "toggle all folds", icon = "󰘖" },
-			-- { "<leader>rh", "<cmd>LocalHighlightToggle<CR>", desc = "highlight", icon = "󰠷" },
-			{ "<leader>rk", "<cmd>BufDeleteFile<CR>", desc = "kill file and buffer", icon = "󰆴" },
-			{
-				"<leader>rK",
-				"<cmd>TermExec cmd='rm -rf ~/.local/share/nvim/lazy && rm -f ~/.config/nvim/lazy-lock.json' open=0<CR>",
-				desc = "wipe plugins and lock file",
-				icon = "󰩺",
-			},
-			-- { "<leader>rm", "<cmd>lua RunModelChecker()<CR>", desc = "model checker", icon = "󰐊", mode = "n" },
 			{
 				"<leader>rM",
 				function()
@@ -589,13 +467,7 @@ return {
 				icon = "󰍡",
 			},
 			{ "<leader>ro", "za", desc = "toggle fold under cursor", icon = "󰘖" },
-			-- { "<leader>rp", "<cmd>TermExec cmd='python %:p:r.py'<CR>", desc = "python run", icon = "󰌠", cond = is_python },
 			{ "<leader>rr", "<cmd>AutolistRecalculate<CR>", desc = "reorder list", icon = "󰔢", cond = is_markdown },
-			-- { "<leader>rR", "<cmd>ReloadConfig<cr>", desc = "reload configs", icon = "󰜉" },
-			-- { "<leader>re", "<cmd>Neotree ~/.config/nvim/snippets/<CR>", desc = "snippets edit", icon = "󰩫" },
-			-- { "<leader>rt", "<cmd>lua ToggleFoldingMethod()<CR>", desc = "toggle folding method", icon = "󰘖" },
-			-- { "<leader>ru", "<cmd>cd %:p:h | Neotree reveal<CR>", desc = "update cwd", icon = "󰉖" },
-			{ "<leader>rg", "<cmd>lua OpenUrlUnderCursor()<CR>", desc = "go to URL", icon = "󰖟" },
 		})
 
 		-- ============================================================================
@@ -645,7 +517,14 @@ return {
 				icon = "󰮲",
 			},
 			{ "<leader>tq", "<cmd>TodoQuickFix<CR>", desc = "todo quickfix", icon = "󰁨" },
-			{ "<leader>tt", "<cmd>TodoTelescope<CR>", desc = "todo telescope", icon = "󰄬" },
+			{
+				"<leader>tt",
+				function()
+					Snacks.picker.todo_comments()
+				end,
+				desc = "todo picker",
+				icon = "󰄬",
+			},
 		})
 
 		-- ============================================================================
@@ -655,24 +534,11 @@ return {
 		wk.add({
 			{ "<leader>x", group = "trouble", icon = "󰤌", mode = { "n", "v" } },
 			{ "<leader>xd", desc = "document diagnostics", icon = "󰦓" },
-			{ "<leader>xs", desc = "split/join toggle", icon = "󰤋", mode = { "n", "v" } },
 			{ "<leader>xq", desc = "quickfix list", icon = "", mode = { "n", "v" } },
 			{ "<leader>xl", desc = "location list", icon = "", mode = { "n", "v" } },
 			{ "<leader>xt", desc = "todos", icon = "", mode = { "n", "v" } },
 			{ "<leader>xw", desc = "workspace diagnostics", icon = "󰦓" },
 		})
-		-- ============================================================================
-		-- <leader>T - TEXT group
-		-- ============================================================================
-
-		-- wk.add({
-		--   { "<leader>T", group = "Text", icon = "󰤌", mode = { "n", "v" } },
-		--   { "<leader>Ta", desc = "align", icon = "󰉞", mode = { "n", "v" } },
-		--   { "<leader>TA", desc = "align with preview", icon = "󰉞", mode = { "n", "v" } },
-		--   { "<leader>Tf", desc = "ALE fix", icon = "󰉞", mode = { "n", "v" } },
-		-- })
-		--
-
 		-- ============================================================================
 		-- <leader>y - YANK GROUP
 		-- ============================================================================
